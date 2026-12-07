@@ -100,7 +100,9 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
     setState(() => _busy = true);
     try {
       final text = utf8.decode(await f.readAsBytes(), allowMalformed: true);
-      final s = parseCgm(text);
+      final incoming = parseCgm(text);
+      final before = _series;
+      final s = before == null ? incoming : mergeCgm(before, incoming);
       final a = analyzeCgm(s);
       await _storage.saveCgm(widget.subject.id, s);
       if (!mounted) return;
@@ -108,6 +110,10 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
         _series = s;
         _a = a;
       });
+      if (before != null) {
+        final added = s.length - before.length;
+        _say(added > 0 ? 'Aggiunte $added letture allo storico.' : 'Nessuna lettura nuova: erano già presenti.');
+      }
     } on FormatException catch (e) {
       if (mounted) _say(e.message);
     } catch (e) {
@@ -122,7 +128,7 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Eliminare i dati glicemici?'),
-        content: const Text('Le letture di questo soggetto vengono cancellate dal dispositivo.'),
+        content: const Text('Tutto lo storico glicemico di questo soggetto viene cancellato dal dispositivo.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Annulla')),
           TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Elimina')),
@@ -210,7 +216,7 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
           OutlinedButton.icon(
             onPressed: _busy ? null : _import,
             icon: const Icon(Icons.upload_file),
-            label: const Text('Importa un altro file'),
+            label: const Text('Aggiungi un file'),
           ),
           OutlinedButton.icon(
             onPressed: _busy ? null : _remove,

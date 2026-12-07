@@ -137,6 +137,32 @@ CgmSeries _finish(List<double> t, List<double> g, String? sensor, List<String> n
   return CgmSeries(tt, gg, sensor: sensor, notes: notes);
 }
 
+/// Unisce due serie: letture con lo stesso istante contano una volta (vale la prima), il resto si somma.
+/// Così si possono importare file di periodi o sensori diversi senza perdere lo storico.
+CgmSeries mergeCgm(CgmSeries old, CgmSeries add) {
+  final t = <double>[...old.t, ...add.t];
+  final g = <double>[...old.g, ...add.g];
+  final sensors = <String>[
+    for (final x in [old.sensor, add.sensor])
+      if (x != null && x.isNotEmpty) x
+  ];
+  final uniq = <String>[
+    for (var i = 0; i < sensors.length; i++)
+      if (!sensors.sublist(0, i).contains(sensors[i])) sensors[i]
+  ];
+  final notes = <String>[
+    for (final n in [...old.notes, ...add.notes])
+      if (!n.startsWith('Dati uniti da'))  n
+  ];
+  final seen = <String>{};
+  final outNotes = <String>[for (final n in notes) if (seen.add(n)) n];
+  final merged = _finish(t, g, uniq.isEmpty ? null : uniq.join(' + '), outNotes);
+  return CgmSeries(merged.t, merged.g, sensor: merged.sensor, notes: [
+    'Dati uniti da più importazioni: ${merged.length} letture in totale.',
+    ...outNotes,
+  ]);
+}
+
 /// Legge un export Dexcom Clarity, un export Abbott LibreView o un CSV semplice
 /// con colonne `datetime` e `glucose_mg_dL`. Lancia FormatException con un testo leggibile.
 CgmSeries parseCgm(String text) {

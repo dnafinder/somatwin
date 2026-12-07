@@ -223,6 +223,20 @@ void main() {
       expect(s.sensor, 'Dexcom ONE (sensore G6)');
     });
 
+    test('unione di serie: niente doppioni, storico conservato, ordine per tempo', () {
+      final a = CgmSeries([10.0, 15.0, 20.0], [100.0, 101.0, 102.0], sensor: 'X', notes: ['n1']);
+      final b = CgmSeries([20.0, 25.0, 5.0], [999.0, 103.0, 99.0], sensor: 'Y', notes: ['n1', 'n2']);
+      final m = mergeCgm(a, b);
+      expect(m.t, [5.0, 10.0, 15.0, 20.0, 25.0]);
+      expect(m.g, [99.0, 100.0, 101.0, 102.0, 103.0]);
+      expect(m.sensor, 'X + Y');
+      expect(m.notes.where((n) => n == 'n1').length, 1);
+      final again = mergeCgm(m, m);
+      expect(again.length, 5);
+      expect(again.notes.where((n) => n.startsWith('Dati uniti da')).length, 1);
+      expect(mergeCgm(a, a).sensor, 'X');
+    });
+
     test('Clarity in mmol/L: rifiutato', () {
       const csv = 'Index;Timestamp (YYYY-MM-DDThh:mm:ss);Event Type;Glucose Value (mmol/L)\n'
           '1;2026-03-02T08:00:17;EGV;5,5\n';
