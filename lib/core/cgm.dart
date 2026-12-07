@@ -71,8 +71,9 @@ List<String> _lines(String text) {
   return s.split(RegExp(r'\r\n|\n|\r')).where((l) => l.trim().isNotEmpty).toList();
 }
 
-final RegExp _isoDate = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?');
-final RegExp _itDate = RegExp(r'^(\d{2})[-/.](\d{2})[-/.](\d{4})[ T](\d{2}):(\d{2})(?::(\d{2}))?');
+// L'ora può avere una cifra sola (LibreView scrive "0:14", non "00:14").
+final RegExp _isoDate = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?');
+final RegExp _itDate = RegExp(r'^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?');
 
 /// Minuti dall'origine (con i secondi come frazione), oppure null.
 double? parseCgmTime(String raw) {

@@ -178,6 +178,21 @@ void main() {
       expect(s.notes.any((n) => n.contains('scansioni')), true);
     });
 
+    test('LibreView: ore a una cifra (0:14) e minuti a cavallo della mezzanotte', () {
+      const csv = 'Rapporto paziente,Generato il:,02-03-2026\n'
+          'Nome Inventato,01-01-1970\n'
+          'Dispositivo,Numero di serie,Timestamp del dispositivo,Tipo di documento,Storico del glucosio mg/dL\n'
+          'FreeStyle Libre 3,AAA1,01-03-2026 23:55,0,100\n'
+          'FreeStyle Libre 3,AAA1,02-03-2026 0:00,0,104\n'
+          'FreeStyle Libre 3,AAA1,02-03-2026 0:05,0,110\n'
+          'FreeStyle Libre 3,AAA1,02-03-2026 9:10,0,118\n';
+      final s = parseCgm(csv);
+      expect(s.length, 4);
+      expect(s.t[1] - s.t[0], 5.0);
+      expect(s.t[2] - s.t[1], 5.0);
+      expect(parseCgmTime('2/3/2026 9:05'), parseCgmTime('02-03-2026 09:05'));
+    });
+
     test('formato sconosciuto: errore leggibile', () {
       expect(() => parseCgm('a,b\n1,2\n'), throwsA(isA<FormatException>()));
       expect(() => parseCgm(''), throwsA(isA<FormatException>()));
