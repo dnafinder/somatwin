@@ -52,6 +52,7 @@ class _R {
 }
 
 const String _hill = 'rif. non diabetici (Hill 2011, 72 h): ';
+const String _shah = 'coorte non diabetica (Shah 2019, Dexcom G6, fino a 10 giorni): ';
 const String _levels = 'coorte Levels, preprint, mediana (IQR): ';
 
 /// Scheda glicemia: importa il file di un sensore, calcola le misure descrittive e le mostra.
@@ -381,7 +382,7 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
     return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Misure', style: tt.titleMedium),
       section('Livello della glicemia', const [
-        _R('Media', 'Media', 'mg/dL', 1),
+        _R('Media', 'Media', 'mg/dL', 1, ref: '${_shah}99 ± 7 (media ± SD)'),
         _R('Mediana', 'Mediana', 'mg/dL', 0),
         _R('Minimo', 'Min', 'mg/dL', 0),
         _R('Massimo', 'Max', 'mg/dL', 0),
@@ -393,7 +394,8 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
         _R('GMI', 'GMI_%', '%', 2),
       ]),
       section('Tempo e aree', const [
-        _R('Sotto 70 mg/dL (totale)', 'TBR_<70_%', '% del tempo', 1),
+        _R('Tra 70 e 139 mg/dL (solo per il confronto)', 'TIR_70-140_%', '% del tempo', 1, ref: '${_shah}96 (93-98), mediana (IQR)'),
+        _R('Sotto 70 mg/dL (totale)', 'TBR_<70_%', '% del tempo', 1, ref: '${_shah}1,1 (0,3-2,9), mediana (IQR)'),
         _R('Sopra 180 mg/dL (totale)', 'TAR_>180_%', '% del tempo', 1),
         _R('AUC', 'AUC_mgh/dl', 'mg·h/dL', 0),
         _R('AUC sopra 100 mg/dL', 'AUC100_mgh/dl', 'mg·h/dL', 1),
@@ -401,8 +403,8 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
         _R('AUC giornaliera media, sonno (00-06)', 'AUC_sonno_mgh/dl', 'mg·h/dL', 0),
       ]),
       section('Variabilità', const [
-        _R('Deviazione standard (SD)', 'SD', 'mg/dL', 1),
-        _R('Coefficiente di variazione (CV)', 'CV_%', '%', 1),
+        _R('Deviazione standard (SD)', 'SD', 'mg/dL', 1, ref: '${_shah}17 ± 3 (media ± SD)'),
+        _R('Coefficiente di variazione (CV)', 'CV_%', '%', 1, ref: '${_shah}17 ± 3 (media ± SD)'),
         _R('MAG', 'MAG', 'mg/dL/h', 1),
         _R('GVP', 'GVP_%', '%', 1),
         _R('MAGE in salita', 'MAGE+', 'mg/dL', 1),
@@ -440,6 +442,13 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
         _R('Eccentricità', 'Poincare_ecc', '', 3),
         _R('Entropia di Markov (massimo ln 5 = 1,609)', 'Entropia_Markov', '', 3),
       ]),
+      section('Ellisse di Poincaré', const [
+        _R('SD1 a 60 min', 'Ell60_SD1', 'mg/dL', 1, ref: 'Crenier 2014, 7 sani: 9,9 ± 2,4'),
+        _R('SD2 a 60 min', 'Ell60_SD2', 'mg/dL', 1, ref: 'Crenier 2014, 7 sani: 18,1 ± 6,6'),
+        _R('Area AFE a 60 min', 'Ell60_AFE', 'mg²/dL²', 0, ref: 'Crenier 2014, 7 sani: 597 ± 362'),
+        _R('Forma SFE a 60 min', 'Ell60_SFE', '', 2, ref: 'Crenier 2014, 7 sani: 1,83 ± 0,43'),
+        _R('Area S a 15 min', 'Ell15_AFE', 'mg²/dL²', 0, ref: 'Montaser 2025, media: 616 (sani Ab negativi), 776 (sani), 4313 (T2D), 6582 (T1D)'),
+      ]),
       section('Spike glicemici', const [
         _R('Glicemia media', 'Media', 'mg/dL', 1, ref: '${_levels}106 (100-112)'),
         _R('Spike al giorno', 'Spike_freq_die', '', 1, ref: '${_levels}4,0 (2,9-5,2)'),
@@ -471,6 +480,14 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
       lines.add('Riferimenti per soggetti non diabetici: Hill NR et al., Diabetes Technol Ther 2011;13:921-928, '
           'doi 10.1089/dia.2010.0247, media ± 2 SD su 70 soggetti senza diabete e al massimo 72 ore di monitoraggio. '
           'Sono intervalli indicativi, non soglie.');
+      lines.add('Coorte non diabetica: Shah VN et al., J Clin Endocrinol Metab 2019;104:4356-4364, doi 10.1210/jc.2018-02763, '
+          '153 persone non diabetiche, sensore Dexcom G6, fino a 10 giorni. Media, SD e CV sono media ± SD della coorte, i tempi mediana (IQR). '
+          'È la descrizione di una coorte, non un intervallo di riferimento. La quota tra 70 e 139 mg/dL è calcolata solo per questo confronto.');
+      lines.add('Ellisse di Poincaré: SD1² = ½·SD(ΔG)², SD2² = 2·SD² − SD1², AFE = π·SD1·SD2, SFE = SD2/SD1 (Crenier et al., '
+          'Diabetes Technol Ther 2014;16:247-254, doi 10.1089/dia.2013.0241; lag 60 minuti; valori di confronto: media ± SD di 7 sani). '
+          'L\'area a 15 minuti segue Montaser R et al., J Clin Endocrinol Metab 2025, doi 10.1210/clinem/dgae379 (medie di coorte, Dexcom). '
+          'Il risultato dipende molto dal lag. Nessuna soglia: nello studio di Crenier SFE era inversamente correlato agli episodi sotto 70 mg/dL '
+          'nel diabete di tipo 1, ma più alto nei pazienti che nei sani, e non è un indicatore di rischio per il singolo.');
       lines.add('Zone GRI: A 0-20, B 20-40, C 40-60, D 60-80, E 80-100 (Klonoff DC et al., J Diabetes Sci Technol 2023), '
           'ricavate su popolazioni con diabete.');
       lines.add('Spike: massimo locale di almeno 30 mg/dL sopra il minimo dei 90 minuti precedenti (Ginart P, Loesche M, '

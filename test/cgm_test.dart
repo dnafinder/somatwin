@@ -112,6 +112,12 @@ void main() {
 
     test('Poincaré e Markov', () {
       expect(v['Poincare_a'], closeTo(123.51584551045765, 1e-9));
+      expect(v['TIR_70-140_%'], closeTo(41.449491188880614, 1e-9));
+      expect(v['Ell60_SD1'], closeTo(17.026635832113044, 1e-9));
+      expect(v['Ell60_SD2'], closeTo(59.518560718721965, 1e-9));
+      expect(v['Ell60_AFE'], closeTo(3183.6926925482117, 1e-6));
+      expect(v['Ell60_SFE'], closeTo(3.4956148299399894, 1e-9));
+      expect(v['Ell15_AFE'], closeTo(1456.3621663182341, 1e-6));
       expect(v['Poincare_b'], closeTo(8.696171366569613, 1e-9));
       expect(v['Poincare_ecc'], closeTo(0.9975184671744286, 1e-12));
       expect(v['Entropia_Markov'], closeTo(0.2850171460391032, 1e-9));

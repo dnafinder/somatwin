@@ -828,6 +828,29 @@ CgmAnalysis analyzeCgmWindow(CgmSeries s, double t0, double t1, List<String> not
     v['COGI'] = 0.50 * sTir + 0.35 * sTbr + 0.15 * sGv;
   }
 
+  v['TIR_70-140_%'] = 100.0 * cnt((e) => e >= 70 && e < 140) / n;
+
+  // Ellisse di Poincaré a lag 60 min (Crenier 2014) e area a lag 15 min (Montaser 2025)
+  List<double> ellipse(int lagMin) {
+    final (pe, ce) = _pairs(gi, lagMin ~/ kCgmStep);
+    if (pe.length < 3) return const [];
+    final d = cgmSd([for (var i = 0; i < pe.length; i++) ce[i] - pe[i]]);
+    final sd1 = math.sqrt(0.5) * d;
+    final var2 = 2 * sd * sd - sd1 * sd1;
+    if (var2 <= 0 || sd1 == 0) return [sd1, double.nan, double.nan, double.nan];
+    final sd2 = math.sqrt(var2);
+    return [sd1, sd2, math.pi * sd1 * sd2, sd2 / sd1];
+  }
+  final e60 = ellipse(60);
+  if (e60.isNotEmpty) {
+    v['Ell60_SD1'] = e60[0];
+    v['Ell60_SD2'] = e60[1];
+    v['Ell60_AFE'] = e60[2];
+    v['Ell60_SFE'] = e60[3];
+  }
+  final e15 = ellipse(15);
+  if (e15.isNotEmpty) v['Ell15_AFE'] = e15[2];
+
   // Poincaré e catena di Markov
   var poin = const <double>[];
   if (p1.length > 2) {
