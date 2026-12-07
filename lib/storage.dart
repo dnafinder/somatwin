@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/absi_table.dart';
 import 'core/cgm.dart';
+import 'core/hrv_history.dart';
+import 'core/hrv_import.dart';
 import 'core/models.dart';
 
 /// Soggetto del registro: i dati che non cambiano mai.
@@ -204,9 +206,72 @@ class Storage {
     await prefs.remove(_cgmKey(subjectId));
   }
 
+  static String _hrvKey(String subjectId) => 'hrv_v1_$subjectId';
+
+  /// Letture HRV scelte per il soggetto: (tonico, fasico), ciascuna può mancare.
+  Future<(HrvReading?, HrvReading?)> loadHrv(String subjectId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_hrvKey(subjectId));
+    if (raw == null) return (null, null);
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      HrvReading? one(String k) {
+        final m = j[k] as Map<String, dynamic>?;
+        if (m == null) return null;
+        return HrvReading(
+          m['name'] as String,
+          m['start'] == null ? null : DateTime.parse(m['start'] as String),
+          [for (final v in m['rr'] as List) (v as num).toDouble()],
+        );
+      }
+
+      return (one('tonico'), one('fasico'));
+    } catch (_) {
+      return (null, null);
+    }
+  }
+
+  Future<void> saveHrv(String subjectId, HrvReading? tonico, HrvReading? fasico) async {
+    final prefs = await SharedPreferences.getInstance();
+    Map<String, dynamic>? one(HrvReading? r) => r == null
+        ? null
+        : {
+            'name': r.name,
+            'start': r.start?.toIso8601String(),
+            'rr': [for (final v in r.rr) v == v.roundToDouble() ? v.toInt() : v],
+          };
+    await prefs.setString(_hrvKey(subjectId), jsonEncode({'tonico': one(tonico), 'fasico': one(fasico)}));
+  }
+
+  Future<void> deleteHrv(String subjectId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_hrvKey(subjectId));
+    await prefs.remove(_hrvHistKey(subjectId));
+  }
+
+  static String _hrvHistKey(String subjectId) => 'hrv_hist_v1_$subjectId';
+
+  /// Storico delle letture HRV (solo misure del dominio del tempo), ordinato per data.
+  Future<List<HrvPoint>> loadHrvHistory(String subjectId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_hrvHistKey(subjectId));
+    if (raw == null) return [];
+    try {
+      return [for (final j in jsonDecode(raw) as List) HrvPoint.fromJson(j as Map<String, dynamic>)];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveHrvHistory(String subjectId, List<HrvPoint> pts) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_hrvHistKey(subjectId), jsonEncode([for (final p in pts) p.toJson()]));
+  }
+
   /// Elimina il soggetto e tutte le sue misure.
   Future<void> deleteSubject(String id) async {
     await deleteCgm(id);
+    await deleteHrv(id);
     final list = await _loadSubjectsRaw();
     list.removeWhere((s) => s.id == id);
     await _saveSubjects(list);

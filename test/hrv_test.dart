@@ -1,0 +1,171 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:digital_twin/core/hrv.dart';
+import 'package:digital_twin/core/hrv_compare.dart';
+import 'package:digital_twin/core/hrv_history.dart';
+import 'package:digital_twin/core/hrv_import.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'hrv_gold.dart';
+import 'hrv_gold2.dart';
+
+/// Valori attesi generati dagli script di riferimento della skill hrv-tonico-fasico (hrv_report.py, hrv_tf.py, hrv_voss.py)
+/// su due serie RR sintetiche e deterministiche (tonico di 345 battiti con 2 artefatti, fasico di 165 battiti a 0,1 Hz).
+const String _zipDeflate = 'UEsDBBQAAAAIAAUEiF2nsZlSDAAAAAoAAAAWAAAAIUFib3V0IFRoaXMgRXhwb3J0LnR4dHPNySxJVfAICuMCAFBLAwQUAAAACAAFBIhd2qD+lqAAAADgAQAAHgAAAGV4cG9ydC8yMDI2LTEyLTAxIDA4LTA3LTAwLnR4dMXQSQEDQQzAsL/RJJkcXv7ECqOCICPwHV5jJY4Yg114H9biPszAPrTxJa6Yg1Poh2/xHlbgHEZjJ55Yg1sYH/aiD1/gHmbjJCq+wSvMD2cxHnbgHVbjJobYgxbWh7uYDyfQw9d4iSnOYBS+D2+xHm5gHHajiSXuYBb2hy6+hxeYh9MYiU+8wSqcD2OxHxpYh9uYiS06+Ar3w1ych396/gFQSwMEFAAAAAgABQSIXenCugZtAAAA7wAAAB4AAABleHBvcnQvMjAyNi0xMi0wMSAwOC0wMC0wMC50eHQFwTkBwEAMwLDdaPJfzZ9YJSNwG/swxSjcxf6wEmNwH05gNcbhilNYi/HhJc5gPczAa5zDErPwFufDTszBe7iB3ZiHJ25hL+aHkbiD/bACo3EPW6zCWNwPJ7EG4+EFTmMdhniFs1gfZuINzvsBUEsBAhQDFAAAAAgABQSIXaexmVIMAAAACgAAABYAAAAAAAAAAAAAAIABAAAAACFBYm91dCBUaGlzIEV4cG9ydC50eHRQSwECFAMUAAAACAAFBIhd2qD+lqAAAADgAQAAHgAAAAAAAAAAAAAAgAFAAAAAZXhwb3J0LzIwMjYtMTItMDEgMDgtMDctMDAudHh0UEsBAhQDFAAAAAgABQSIXenCugZtAAAA7wAAAB4AAAAAAAAAAAAAAIABHAEAAGV4cG9ydC8yMDI2LTEyLTAxIDA4LTAwLTAwLnR4dFBLBQYAAAAAAwADANwAAADFAQAAAAA=';
+const String _zipStored = 'UEsDBBQAAAAAAAUEiF1YfGHpdwAAAHcAAAAXAAAAMjAyNi0xMi0wMiAwNy0wMC0wMC50eHQ4NTAKODYxCjg3Mgo4ODMKODU0Cjg2NQo4NzYKODg3Cjg1OAo4NjkKODgwCjg1MQo4NjIKODczCjg4NAo4NTUKODY2Cjg3Nwo4ODgKODU5Cjg3MAo4ODEKODUyCjg2Mwo4NzQKODg1Cjg1Ngo4NjcKODc4Cjg4OVBLAQIUAxQAAAAAAAUEiF1YfGHpdwAAAHcAAAAXAAAAAAAAAAAAAACAAQAAAAAyMDI2LTEyLTAyIDA3LTAwLTAwLnR4dFBLBQYAAAAAAQABAEUAAACsAAAAAAA=';
+
+void _close(String name, double got, double exp, [double rel = 1e-6]) {
+  if (exp.isNaN) {
+    expect(got.isNaN, true, reason: name);
+    return;
+  }
+  expect(got.isNaN, false, reason: name);
+  expect((got - exp).abs() <= rel * (exp.abs() > 1 ? exp.abs() : 1), true, reason: '$name: $got contro $exp');
+}
+
+void main() {
+  final t = analyzeHrv(kGoldTonRr)!;
+  final p = analyzeHrv(kGoldFasRr)!;
+
+  group('misure contro lo script di riferimento', () {
+    test('tonico', () {
+      kGoldTonM.forEach((k, v) => _close('tonico $k', t.m[k] ?? double.nan, v));
+    });
+    test('fasico', () {
+      kGoldFasM.forEach((k, v) => _close('fasico $k', p.m[k] ?? double.nan, v));
+    });
+    test('validità per durata', () {
+      expect(t.isValid('VLF_ms2'), false); // 296 s: la VLF chiede 300 s
+      expect(t.isValid('LF_ms2'), true);
+      expect(p.isValid('LF_ms2'), true); // 141 s
+      expect(p.isValid('VLF_ms2'), false);
+      expect(hrvReportable(t, 'RSA_ampiezza_bpm', role: 'tonico'), false);
+      expect(hrvReportable(p, 'RSA_ampiezza_bpm', role: 'fasico'), true);
+      expect(hrvReportable(p, 'DFA_alfa1_(4-16)', role: 'fasico'), false); // meno di 1000 battiti
+    });
+  });
+
+  group('confronto tonico-fasico', () {
+    test('righe, sovrapposizione e profilo', () {
+      final rows = hrvConfronto(t, p);
+      expect(rows.length, kGoldRighe.length);
+      for (final (k, a, b, c, d) in kGoldRighe) {
+        final r = rows.firstWhere((x) => x.key == k);
+        _close('$k tonico', r.tonico, a);
+        _close('$k fasico', r.fasico, b);
+        _close('$k assoluta', r.assoluta, c);
+        _close('$k %', r.percento ?? double.nan, d);
+      }
+      final o = hrvOverlap(t, p, grid: 800)!;
+      _close('jaccard', o.jaccard, kGoldOverlap[0], 2e-3);
+      _close('area comune', o.comune, kGoldOverlap[1], 2e-3);
+      final pr = hrvProfile(t, p, overlap: o)!;
+      _close('BC', pr.bc, kGoldProf['BC']!);
+      _close('DB spostamento', pr.dbSpostamento, kGoldProf['DB_spostamento']!);
+      _close('DB forma', pr.dbForma, kGoldProf['DB_forma']!);
+      _close('q', pr.q!, kGoldProf['q']!, 2e-3);
+      _close('r', pr.r, kGoldProf['r']!);
+      _close('d ln SD1', pr.dLnSd1, kGoldProf['d_lnSD1']!);
+      _close('d ln SD2', pr.dLnSd2, kGoldProf['d_lnSD2']!);
+      expect(hrvReadingLines(pr, o).length, greaterThanOrEqualTo(4));
+    });
+  });
+
+  group('riferimento Voss 2015 e classe della FC', () {
+    test('indici e posizione', () {
+      kGoldTonVoss.forEach((k, v) {
+        final idx = hrvVossIndices(t.rr);
+        _close('voss $k', idx[k] ?? double.nan, v);
+      });
+      final (v, why) = hrvVossReference(t, 'M', 52);
+      expect(why, null);
+      expect(v!.decade, '45–54');
+      expect(v.n, 235);
+      for (final (k, val, pos) in kGoldVossRows) {
+        final r = v.righe.firstWhere((x) => x.key == k);
+        _close('voss riga $k', r.valore, val);
+        expect(r.posizione, pos, reason: k);
+      }
+    });
+    test('non applicabile', () {
+      expect(hrvVossReference(t, 'M', 20).$1, null);
+      expect(hrvVossReference(t, null, 52).$1, null);
+      expect(hrvVossReference(p, 'M', 52).$1, null); // fasico di 141 s
+    });
+    test('classe FC a riposo', () {
+      final c = hrvClasseFcRiposo(t.m['FC_mediana']!, 'M', 52)!;
+      expect('${c.classe}|${c.fascia}', '${kGoldFc[0]}|${kGoldFc[1]}');
+      expect(hrvClasseFcRiposo(70, 'F', 60), null); // donne oltre 55 anni: nessuna classe
+      expect(hrvClasseFcRiposo(70, null, 40), null);
+      expect(hrvClasseFcRiposo(50, 'M', 52)!.classe.startsWith('sotto il campo tabellato'), true);
+      expect(hrvClasseFcRiposo(90, 'M', 52)!.classe, 'Critico (IHR)');
+    });
+  });
+
+  group('importazione dell\'export Elite HRV', () {
+    test('zip compresso, con cartella e file di descrizione', () {
+      final r = hrvReadExport(base64Decode(_zipDeflate));
+      expect(r.length, 2); // il file !About è ignorato
+      expect(r.first.name, '2026-12-01 08-00-00.txt'); // ordinate per ora di inizio
+      expect(r.first.start, DateTime(2026, 12, 1, 8, 0, 0));
+      expect(r.first.beats, 60);
+      expect(r.last.beats, 120);
+      expect(r.first.rr.first, 900.0);
+      expect(r.last.rr[1], 837.0);
+      expect(r.last.rr.fold<double>(0, (a, b) => a + b), 101340.0);
+      expect(r.first.rr.fold<double>(0, (a, b) => a + b), 56040.0);
+    });
+    test('zip non compresso e file singolo', () {
+      final s = hrvReadExport(base64Decode(_zipStored));
+      expect(s.single.beats, 30);
+      expect(s.single.start, DateTime(2026, 12, 2, 7, 0, 0));
+      final one = hrvReadExport(Uint8List.fromList(utf8.encode('800\n810\r\n\n790\n')), fileName: '2026-12-03 09-30-00.txt');
+      expect(one.single.rr, [800.0, 810.0, 790.0]);
+      expect(one.single.start, DateTime(2026, 12, 3, 9, 30, 0));
+    });
+    test('file non valido', () {
+      expect(() => hrvReadExport(Uint8List.fromList(utf8.encode('non sono RR'))), throwsA(isA<HrvImportException>()));
+      expect(() => hrvReadExport(Uint8List.fromList([0x50, 0x4B, 1, 2, 3, 4, 5])), throwsA(isA<HrvImportException>()));
+    });
+    test('proposta tonico-fasico', () {
+      HrvReading mk(int sec, DateTime d) => HrvReading('x', d, List<double>.filled(sec, 1000.0));
+      final t0 = mk(300, DateTime(2026, 12, 1, 8)), f0 = mk(120, DateTime(2026, 12, 1, 8, 7));
+      expect(hrvProposePair([t0, f0]) != null, true);
+      expect(hrvProposePair([t0]), null);
+      expect(hrvProposePair([mk(120, DateTime(2026, 12, 1, 8)), f0]), null); // durata non da tonico
+    });
+  });
+
+  group('storico delle letture', () {
+    test('punto veloce uguale all\'analisi completa', () {
+      final r = HrvReading('x', DateTime(2026, 12, 1, 8), kGoldTonRr.toList());
+      final q = hrvQuickPoint(r)!;
+      _close('ln RMSSD', q.lnRmssd, t.m['lnRMSSD']!);
+      _close('RMSSD', q.rmssd, t.m['RMSSD']!);
+      _close('SDNN', q.sdnn, t.m['SDNN']!);
+      _close('FC mediana', q.fc, t.m['FC_mediana']!);
+      expect(hrvQuickPoint(HrvReading('x', null, kGoldTonRr.toList())), null); // senza ora di inizio
+      expect(hrvQuickPoint(HrvReading('x', DateTime(2026, 12, 1), kGoldFasRr.toList())), null); // sotto 270 s
+      final back = HrvPoint.fromJson(q.toJson());
+      expect(back.start, q.start);
+      _close('json', back.lnRmssd, q.lnRmssd, 1e-12);
+    });
+    test('unione senza doppioni e media a 7 giorni', () {
+      HrvPoint pt(int day, double l) => HrvPoint(DateTime(2026, 12, day, 8), 300, l, 40, 60, 50);
+      final a = [pt(1, 3.0), pt(2, 3.2), pt(4, 3.4)];
+      final m = hrvMergePoints(a, [pt(4, 3.4), pt(9, 3.0), pt(3, 3.1)]);
+      expect(m.length, 5);
+      expect(m.first.start, DateTime(2026, 12, 1, 8));
+      final r = hrvRolling(m, (q) => q.lnRmssd);
+      // la prima media possibile è al 3 dicembre (3 letture); al 9 dicembre restano 4, 9: finestra (2/12 08:00, 9/12 08:00]
+      expect(r.first.t, DateTime(2026, 12, 3, 8));
+      expect(r.first.n, 3);
+      _close('media 3/12', r.first.mean, (3.0 + 3.2 + 3.1) / 3);
+      expect(r.last.t, DateTime(2026, 12, 9, 8));
+      expect(r.last.n, 3); // 3, 4, 9 dicembre; la lettura del 2/12 alle 08:00 è fuori (finestra aperta a sinistra)
+      _close('media 9/12', r.last.mean, (3.1 + 3.4 + 3.0) / 3);
+      expect(hrvRolling([pt(1, 3.0), pt(2, 3.0)], (q) => q.lnRmssd), isEmpty);
+    });
+  });
+}
