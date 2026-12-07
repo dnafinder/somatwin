@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/absi_table.dart';
+import 'core/cgm.dart';
 import 'core/models.dart';
 
 /// Soggetto del registro: i dati che non cambiano mai.
@@ -179,8 +180,33 @@ class Storage {
     await _save(fixed);
   }
 
+  static String _cgmKey(String subjectId) => 'cgm_v1_$subjectId';
+
+  /// Serie glicemica importata per il soggetto (una sola, l'ultima), oppure null.
+  Future<CgmSeries?> loadCgm(String subjectId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_cgmKey(subjectId));
+    if (raw == null) return null;
+    try {
+      return CgmSeries.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveCgm(String subjectId, CgmSeries s) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_cgmKey(subjectId), jsonEncode(s.toJson()));
+  }
+
+  Future<void> deleteCgm(String subjectId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_cgmKey(subjectId));
+  }
+
   /// Elimina il soggetto e tutte le sue misure.
   Future<void> deleteSubject(String id) async {
+    await deleteCgm(id);
     final list = await _loadSubjectsRaw();
     list.removeWhere((s) => s.id == id);
     await _saveSubjects(list);

@@ -13,6 +13,7 @@ import '../twin/mh_data.dart';
 import '../twin/mh_view.dart';
 import '../twin/twin_view.dart';
 import 'confirm.dart';
+import 'glicemia_tab.dart';
 import 'input_screen.dart';
 import 'range_bar.dart';
 import 'theme.dart';
@@ -189,7 +190,7 @@ class _ResultScreenState extends State<ResultScreen> {
   Widget build(BuildContext context) {
     final hasPrev = _prevReport != null;
     return DefaultTabController(
-      length: hasPrev ? 4 : 3,
+      length: hasPrev ? 5 : 4,
       child: Scaffold(
         appBar: AppBar(
           toolbarHeight: kToolbarHeight * kLabelScale,
@@ -206,11 +207,12 @@ class _ResultScreenState extends State<ResultScreen> {
               onPressed: _delete,
             ),
           ],
-          bottom: TabBar(tabs: [
+          bottom: TabBar(isScrollable: true, tabs: [
             Tab(height: 46 * kLabelScale, text: 'Twin'),
             Tab(height: 46 * kLabelScale, text: 'Indici'),
             Tab(height: 46 * kLabelScale, text: 'Commento'),
             if (hasPrev) Tab(height: 46 * kLabelScale, text: 'Confronto'),
+            Tab(height: 46 * kLabelScale, text: 'Glicemia'),
           ]),
         ),
         body: TabBarView(children: [
@@ -218,6 +220,7 @@ class _ResultScreenState extends State<ResultScreen> {
           _indexTab(),
           _commentTab(),
           if (hasPrev) _compareTab(),
+          GlicemiaTab(subject: widget.subject),
         ]),
       ),
     );

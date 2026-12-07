@@ -1,0 +1,194 @@
+import 'dart:math' as math;
+
+import 'package:digital_twin/core/cgm.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Serie inventata e deterministica: 15 giorni a 5 minuti, con tre lacune di 15 minuti
+/// (non interpolate), una lettura mancante (interpolata), spike e salti bruschi.
+/// I valori attesi vengono dallo script di riferimento (cgm_metrics.py) sulla stessa serie.
+CgmSeries _synth({int days = 15}) {
+  final base = DateTime.utc(2026, 3, 2).millisecondsSinceEpoch / 60000.0;
+  final t = <double>[], g = <double>[];
+  for (var i = 0; i < days * 288; i++) {
+    if (i == 1000 || i == 1001 || i == 1002 || i == 2000) continue;
+    final m = i % 288, d = i ~/ 288;
+    var x = 120 +
+        55 * math.sin(2 * math.pi * i / 288 + 0.5) +
+        25 * math.sin(2 * math.pi * i / 96 + 1.0) +
+        ((i * 7919) % 13 - 6);
+    if (d % 5 == 2) x += 190 * math.exp(-math.pow((m - 150) / 12.0, 2));
+    if (d % 3 == 1 && m >= 200 && m < 203) x += 70;
+    x = (x + 0.5).floorToDouble();
+    x = math.min(math.max(x, 40.0), 400.0);
+    t.add(base + i * 5.0);
+    g.add(x);
+  }
+  return CgmSeries(t, g);
+}
+
+void main() {
+  group('metriche contro lo script di riferimento', () {
+    final a = analyzeCgm(_synth());
+    final v = a.v;
+
+    test('periodo scelto: ultime 14 giornate, valido', () {
+      expect(a.start, 29541595.0);
+      expect(a.end, 29561755.0);
+      expect(a.days, closeTo(14.0, 1e-9));
+      expect(a.valid, true);
+      expect(v['n_letture'], 4028);
+      expect(v['n_griglia'], 4029);
+      expect(v['copertura_%'], closeTo(99.90079365079364, 1e-9));
+      expect(v['giorni_validi_calendario'], 14);
+    });
+
+    test('tendenza centrale, percentili, GMI', () {
+      expect(v['Media'], closeTo(123.29138744105236, 1e-9));
+      expect(v['Mediana'], closeTo(130.0, 1e-9));
+      expect(v['Min'], 50.0);
+      expect(v['Max'], 257.0);
+      expect(v['P5'], closeTo(62.0, 1e-9));
+      expect(v['P25'], closeTo(81.0, 1e-9));
+      expect(v['P75'], closeTo(162.0, 1e-9));
+      expect(v['P95'], closeTo(181.5999999999999, 1e-9));
+      expect(v['SD'], closeTo(43.77422413811345, 1e-9));
+      expect(v['CV_%'], closeTo(35.504689375843576, 1e-9));
+      expect(v['GMI_%'], closeTo(6.259129987589972, 1e-9));
+    });
+
+    test('tempo nelle fasce', () {
+      expect(v['TBR_<54_%'], closeTo(0.7446016381236039, 1e-9));
+      expect(v['TBR_54-70_%'], closeTo(10.498883097542814, 1e-9));
+      expect(v['TIR_70-180_%'], closeTo(82.25366095805411, 1e-9));
+      expect(v['TAR_180-250_%'], closeTo(6.229833705634152, 1e-9));
+      expect(v['TAR_>=250_%'], closeTo(0.2730206006453214, 1e-9));
+    });
+
+    test('variabilità', () {
+      expect(v['MAG'], closeTo(45.57437298236901, 1e-9));
+      expect(v['GVP_%'], closeTo(36.575888905333834, 1e-9));
+      expect(v['J-index'], closeTo(27.910918572320707, 1e-9));
+      expect(v['LI_rGV_k60'], closeTo(579.6694070752367, 1e-7));
+      expect(v['MODD_paper'], closeTo(11.97565543071161, 1e-9));
+      expect(v['CONGA1_paper'], closeTo(24.079299315361975, 1e-9));
+      expect(v['CONGA2_paper'], closeTo(38.8100993225662, 1e-9));
+      expect(v['CONGA4_paper'], closeTo(53.965257587497845, 1e-9));
+    });
+
+    test('MAGE e indici di rischio', () {
+      expect(v['MAGE+'], closeTo(67.8, 1e-9));
+      expect(v['MAGE-'], closeTo(-68.0, 1e-9));
+      expect(v['MAGE'], closeTo(67.9, 1e-9));
+      expect(v['MAGE_n+'], 5);
+      expect(v['MAGE_n-'], 5);
+      expect(v['LBGI_rGV'], closeTo(5.669297999901451, 1e-9));
+      expect(v['HBGI_rGV'], closeTo(4.648638708991751, 1e-9));
+    });
+
+    test('AGP: 48 fasce con percentili ordinati', () {
+      expect(a.agp.length, 48);
+      for (final f in a.agp) {
+        expect(f.length, 5);
+        for (var i = 1; i < 5; i++) {
+          expect(f[i] >= f[i - 1], true);
+        }
+      }
+    });
+  });
+
+  group('segnalazioni', () {
+    test('sulla serie inventata scatta solo il tempo sotto 70', () {
+      final a = analyzeCgm(_synth());
+      expect(a.flags.length, 1);
+      expect(a.flags.first.title, 'Tempo sotto 70 mg/dL');
+      expect(a.flags.first.text.contains('medico'), true);
+    });
+
+    test('record corto: tutte le metriche, periodo non valido, nessun confronto con le soglie', () {
+      final a = analyzeCgm(_synth(days: 6));
+      expect(a.valid, false);
+      expect(a.hasMetrics, true);
+      expect(a.flags, isEmpty);
+      expect(a.notes.any((n) => n.contains('Nessuna finestra')), true);
+    });
+
+    test('soglie del consenso', () {
+      expect(cgmFlags({'TIR_70-180_%': 71.0, 'TBR_<70_%': 3.9, 'TBR_<54_%': 0.9, 'TAR_>180_%': 24.9, 'TAR_>=250_%': 4.9, 'CV_%': 36.0}), isEmpty);
+      expect(cgmFlags({'TIR_70-180_%': 69.9}).length, 1);
+      expect(cgmFlags({'TBR_<54_%': 1.0}).length, 1);
+      expect(cgmFlags({'TAR_>=250_%': 5.0}).length, 1);
+      expect(cgmFlags({'CV_%': 36.1}).length, 1);
+    });
+  });
+
+  group('lettura dei file', () {
+    test('CSV semplice', () {
+      const csv = 'datetime,glucose_mg_dL\n'
+          '2026-03-02 08:05:00,101\n'
+          '2026-03-02 08:00:00,99.5\n'
+          '2026-03-02 08:10:00,\n'
+          '2026-03-02 08:15:00,105\n';
+      final s = parseCgm(csv);
+      expect(s.length, 3);
+      expect(s.g, [99.5, 101.0, 105.0]);
+      expect(s.t[1] - s.t[0], 5.0);
+      expect(s.sensor, isNull);
+    });
+
+    test('Dexcom Clarity: solo EGV, sensore dal file, Basso scartato', () {
+      const csv = 'Index;Timestamp (YYYY-MM-DDThh:mm:ss);Event Type;Event Subtype;Patient Info;Device Info;Source Device ID;Glucose Value (mg/dL)\n'
+          '1;;FirstName;;Test;;;\n'
+          '2;;Device;;;G6;;\n'
+          '3;;Sensor;;;G6 Sensor;;\n'
+          '4;2026-03-02T08:00:17;EGV;;;;;100\n'
+          '5;2026-03-02T08:05:17;EGV;;;;;Low\n'
+          '6;2026-03-02T08:10:17;EGV;;;;;108\n'
+          '7;2026-03-02T08:12:00;Calibration;;;;;120\n';
+      final s = parseCgm(csv);
+      expect(s.length, 2);
+      expect(s.g, [100.0, 108.0]);
+      expect(s.sensor, 'Dexcom G6 (sensore G6 Sensor)');
+      expect(s.notes.any((n) => n.contains('Basso/Alto')), true);
+      expect(s.t[0], closeTo(DateTime.utc(2026, 3, 2, 8, 0, 17).millisecondsSinceEpoch / 60000.0, 1e-9));
+    });
+
+    test('Clarity in mmol/L: rifiutato', () {
+      const csv = 'Index;Timestamp (YYYY-MM-DDThh:mm:ss);Event Type;Glucose Value (mmol/L)\n'
+          '1;2026-03-02T08:00:17;EGV;5,5\n';
+      expect(() => parseCgm(csv), throwsA(isA<FormatException>()));
+    });
+
+    test('Abbott LibreView: storico a 5 minuti, sensore a 15 minuti escluso, scansioni ignorate', () {
+      const csv = 'Rapporto paziente,Generato il:,02-03-2026\n'
+          'Nome Inventato,01-01-1970\n'
+          'Dispositivo,Numero di serie,Timestamp del dispositivo,Tipo di documento,Storico del glucosio mg/dL,Scansione del glucosio mg/dL\n'
+          'FreeStyle Libre 3,AAA1,02-03-2026 08:00,0,100,\n'
+          'FreeStyle Libre 3,AAA1,02-03-2026 08:05,0,104,\n'
+          'FreeStyle Libre 3,AAA1,02-03-2026 08:10,0,110,\n'
+          'FreeStyle Libre 3,AAA1,02-03-2026 08:12,1,,111\n'
+          'FreeStyle Libre 3,AAA1,02-03-2026 08:15,0,118,\n'
+          'FreeStyle LibreLink,ZZZ9,02-03-2026 08:00,0,90,\n'
+          'FreeStyle LibreLink,ZZZ9,02-03-2026 08:15,0,95,\n'
+          'FreeStyle LibreLink,ZZZ9,02-03-2026 08:30,0,99,\n';
+      final s = parseCgm(csv);
+      expect(s.length, 4);
+      expect(s.g, [100.0, 104.0, 110.0, 118.0]);
+      expect(s.sensor, 'Abbott FreeStyle Libre 3');
+      expect(s.notes.any((n) => n.contains('Esclusi')), true);
+      expect(s.notes.any((n) => n.contains('scansioni')), true);
+    });
+
+    test('formato sconosciuto: errore leggibile', () {
+      expect(() => parseCgm('a,b\n1,2\n'), throwsA(isA<FormatException>()));
+      expect(() => parseCgm(''), throwsA(isA<FormatException>()));
+    });
+
+    test('salvataggio e rilettura della serie', () {
+      final s = _synth(days: 2);
+      final back = CgmSeries.fromJson(s.toJson());
+      expect(back.length, s.length);
+      expect(back.g.first, s.g.first);
+      expect(back.t.last, closeTo(s.t.last, 1e-9));
+    });
+  });
+}
