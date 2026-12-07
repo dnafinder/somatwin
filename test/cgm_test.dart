@@ -297,4 +297,15 @@ void main() {
       expect(back.t.last, closeTo(s.t.last, 1e-9));
     });
   });
+
+  test('lettura descrittiva del periodo', () {
+    final c = cgmComments(analyzeCgm(_synth()));
+    expect(c.first.contains('soddisfa il requisito'), true);
+    expect(c.any((l) => l.contains('oltre due SD sopra la media della coorte')), true);
+    expect(c.any((l) => l.contains('Fuori dagli obiettivi del consenso')), true);
+    expect(c.any((l) => l.contains('sopra la soglia di stabilità del 36%') || l.contains('sotto la soglia di stabilità del 36%')), true);
+    expect(c.last.contains('non una diagnosi'), true);
+    expect(cgmComments(analyzeCgm(_synth(days: 10))).any((l) => l.contains('non è fatto')), true);
+    expect(cgmComments(analyzeCgm(CgmSeries(const [0.0], const [100.0]))), isEmpty);
+  });
 }

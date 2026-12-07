@@ -1118,3 +1118,57 @@ List<CgmFlag> cgmFlags(Map<String, double> v) {
   }
   return out;
 }
+
+/// Lettura descrittiva del periodo: frasi derivate dalle misure, senza diagnosi né indicazioni.
+/// Confronti: obiettivi del consenso (Battelino 2019, definiti per il diabete), coorte non diabetica
+/// di Shah 2019 (media ± SD, descrizione di coorte) e coorte Levels (preprint) per gli spike.
+List<String> cgmComments(CgmAnalysis a) {
+  final v = a.v;
+  final out = <String>[];
+  if (!a.hasMetrics) return out;
+  final cov = v['copertura_%'];
+  final periodo = '${cgmFmt(a.days, 1)} giorni';
+  if (a.valid) {
+    out.add('Periodo di $periodo con copertura del ${cgmFmt(cov ?? 0)}%: soddisfa il requisito del consenso (almeno 14 giorni e 70% di dati).');
+  } else {
+    out.add('Periodo di $periodo con copertura del ${cgmFmt(cov ?? 0)}%: sotto il requisito del consenso (14 giorni, 70% di dati). '
+        'Le misure descrivono solo questo tratto e non l\'esposizione abituale; il confronto con gli obiettivi di tempo in range non è appropriato.');
+  }
+  final m = v['Media'], gmi = v['GMI_%'];
+  if (m != null && gmi != null) {
+    final dz = (m - 99).abs();
+    final pos = dz <= 7 ? 'entro una SD' : (dz <= 14 ? 'tra una e due SD' : 'oltre due SD');
+    final lato = m >= 99 ? 'sopra' : 'sotto';
+    out.add('Glicemia media ${cgmFmt(m)} mg/dL, GMI ${cgmFmt(gmi, 2)}%. Nella coorte non diabetica di Shah la media è 99 ± 7 mg/dL: '
+        '${dz <= 7 ? 'il valore è $pos dalla media della coorte' : 'il valore è $pos $lato la media della coorte'}. È un confronto con una coorte, non con un intervallo di riferimento.');
+  }
+  final tir = v['TIR_70-180_%'], b70 = v['TBR_<70_%'], b54 = v['TBR_<54_%'], a180 = v['TAR_>180_%'], a250 = v['TAR_>=250_%'];
+  if (tir != null && b70 != null && b54 != null && a180 != null && a250 != null) {
+    final fuori = <String>[];
+    if (tir <= 70) fuori.add('tempo 70-180');
+    if (b70 >= 4) fuori.add('tempo sotto 70');
+    if (b54 >= 1) fuori.add('tempo sotto 54');
+    if (a180 >= 25) fuori.add('tempo sopra 180');
+    if (a250 >= 5) fuori.add('tempo sopra 250');
+    final base = 'Tempo tra 70 e 180 mg/dL ${cgmFmt(tir)}%, sotto 70 ${cgmFmt(b70)}% (sotto 54 ${cgmFmt(b54)}%), sopra 180 ${cgmFmt(a180)}% (sopra 250 ${cgmFmt(a250)}%). ';
+    out.add(base +
+        (!a.valid
+            ? 'Il confronto con gli obiettivi del consenso non è fatto: il periodo è troppo breve.'
+            : fuori.isEmpty
+            ? 'Tutti e cinque gli obiettivi del consenso sono rispettati (oltre 70% in range, sotto 4% e sotto 1% in basso, sotto 25% e sotto 5% in alto); '
+                'quegli obiettivi sono definiti per persone con diabete.'
+            : 'Fuori dagli obiettivi del consenso (definiti per persone con diabete): ${fuori.join(', ')}.'));
+  }
+  final cv = v['CV_%'];
+  if (cv != null) {
+    out.add('Coefficiente di variazione ${cgmFmt(cv)}%: ${cv <= 36 ? 'sotto' : 'sopra'} la soglia di stabilità del 36% indicata dal consenso. '
+        'Nella coorte di Shah è 17 ± 3%.');
+  }
+  final nsp = v['Spike_n'], f = v['Spike_freq_die'], h = v['Spike_altezza_media'];
+  if (nsp != null && f != null && h != null) {
+    out.add('${cgmFmt(nsp, 0)} spike (aumenti di almeno 30 mg/dL in 90 minuti), ${cgmFmt(f)} al giorno, altezza media ${cgmFmt(h, 0)} mg/dL. '
+        'Nella coorte Levels (preprint, include prediabete) le mediane sono 4,0 al giorno e 43 mg/dL; non è un intervallo di riferimento.');
+  }
+  out.add('Sono descrizioni dei dati del sensore, non una diagnosi né un\'indicazione terapeutica o alimentare.');
+  return out;
+}

@@ -164,6 +164,7 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
           )
         else ...[
           _flagsCard(a, tt),
+          _commentCard(a, tt),
           _rangeCard(a, tt),
           _chartCard('Andamento del periodo', 'Fascia verde: 70-180 mg/dL', 190, _TracePainter(a), tt),
           if (a.spikes.length >= 5)
@@ -197,7 +198,7 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
                 _GriPainter(a),
                 tt),
           if (a.poincare.isNotEmpty)
-            _chartCard('Grafico di Poincaré', 'Coppie g(t) e g(t+5 min); in rosso l\'ellisse con gli assi a e b', 280,
+            _chartCard('Grafico di Poincaré', 'Coppie g(t) e g(t+5 min); in rosso l\'ellisse e l\'asse maggiore a, in arancione l\'asse minore b', 280,
                 _PoincarePainter(a), tt),
           if (a.markov.isNotEmpty)
             _chartCard('Transizioni tra fasce (Markov)',
@@ -278,6 +279,16 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
                 'le misure descrivono solo questo periodo e non vengono confrontate con le soglie.',
         style: tt.bodySmall,
       ),
+    ]));
+  }
+
+  Widget _commentCard(CgmAnalysis a, TextTheme tt) {
+    final lines = cgmComments(a);
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Lettura del periodo', style: tt.titleSmall),
+      const SizedBox(height: 6),
+      for (final l in lines) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(l)),
     ]));
   }
 
@@ -1165,7 +1176,18 @@ class _PoincarePainter extends CustomPainter {
         ..strokeWidth = 1.4
         ..color = _cRed,
     );
+    final ax = Paint()
+      ..strokeWidth = 1.2
+      ..color = _cRed;
+    final bx = Paint()
+      ..strokeWidth = 1.2
+      ..color = const Color(0xFFE08A00);
+    final ca = math.cos(th), sa = math.sin(th);
+    canvas.drawLine(Offset(p.px(mx - aa * ca), p.py(my - aa * sa)), Offset(p.px(mx + aa * ca), p.py(my + aa * sa)), ax);
+    canvas.drawLine(Offset(p.px(mx + bb * sa), p.py(my - bb * ca)), Offset(p.px(mx - bb * sa), p.py(my + bb * ca)), bx);
     canvas.restore();
+    _label(canvas, 'a', Offset(p.px(mx + aa * ca) + 6, p.py(my + aa * sa) - 8), center: true, size: 10);
+    _label(canvas, 'b', Offset(p.px(mx - bb * sa) + 8, p.py(my + bb * ca)), center: true, size: 10);
     _label(canvas, 'g(t) mg/dL', Offset(p.left + p.w / 2, p.bottom + 22 * kLabelScale), center: true, size: 9);
   }
 
