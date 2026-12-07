@@ -85,6 +85,63 @@ void main() {
       expect(v['HBGI_rGV'], closeTo(4.648638708991751, 1e-9));
     });
 
+    test('aree e ADRR', () {
+      expect(v['AUC_mgh/dl'], closeTo(41374.25, 1e-6));
+      expect(v['AUC100_mgh/dl'], closeTo(11023.791666666666, 1e-6));
+      expect(v['AUC_sonno_mgh/dl'], closeTo(982.4851190476192, 1e-6));
+      expect(v['AUC_veglia_mgh/dl'], closeTo(1946.139880952381, 1e-6));
+      expect(v['ADRR_rGV'], closeTo(31.45971247967372, 1e-9));
+      expect(v['LR_rGV'], closeTo(18.94923850835934, 1e-9));
+      expect(v['HR_rGV'], closeTo(12.51047397131438, 1e-9));
+    });
+
+    test('GRADE, M-value, GRI, COGI', () {
+      expect(v['GRADE_rGV'], closeTo(5.379607929861118, 1e-9));
+      expect(v['GRADE_rGV_basso_%'], closeTo(14.321934856148477, 1e-9));
+      expect(v['GRADE_rGV_target_%'], closeTo(8.450804718489039, 1e-9));
+      expect(v['GRADE_rGV_alto_%'], closeTo(77.22726042536249, 1e-9));
+      expect(v['M-value_rGV'], closeTo(5.974764936522527, 1e-9));
+      expect(v['GRI_ipo'], closeTo(9.143708116157855, 1e-9));
+      expect(v['GRI_iper'], closeTo(3.3879374534623974, 1e-9));
+      expect(v['GRI'], closeTo(32.8518242740134, 1e-9));
+      expect(cgmGriZone(v['GRI']!), 'B');
+      expect(v['COGI'], closeTo(60.59632873945318, 1e-9));
+      expect(v['COGI_TBR'], closeTo(25.04343509555722, 1e-9));
+      expect(v['COGI_GV'], closeTo(71.36197317987394, 1e-9));
+    });
+
+    test('Poincaré e Markov', () {
+      expect(v['Poincare_a'], closeTo(123.51584551045765, 1e-9));
+      expect(v['Poincare_b'], closeTo(8.696171366569613, 1e-9));
+      expect(v['Poincare_ecc'], closeTo(0.9975184671744286, 1e-12));
+      expect(v['Entropia_Markov'], closeTo(0.2850171460391032, 1e-9));
+      expect(a.markovCounts[2][2], 3160);
+      expect(a.markovCounts[4][4], 5);
+      expect(a.markov[0][1], closeTo(0.613636, 1e-6));
+    });
+
+    test('spike', () {
+      expect(v['Spike_giorni_idonei'], 14);
+      expect(v['Spike_n'], 78);
+      expect(v['Spike_freq_die'], closeTo(5.571428571428571, 1e-12));
+      expect(v['Spike_altezza_media'], closeTo(50.52564102564103, 1e-9));
+      expect(v['Spike_n_risolti'], 28);
+      expect(v['Spike_larghezza_media'], closeTo(134.58892930644964, 1e-8));
+      expect(v['Spike_larghezza_mediana'], closeTo(149.4230769239366, 1e-8));
+      expect(a.spikes.length, 78);
+      expect(a.spikes.first.height, 31.0);
+      expect(a.spikes.first.width.isNaN, true);
+      expect(a.spikes[1].height, 84.0);
+      expect(a.spikes[1].width, closeTo(16.254901960492134, 1e-9));
+      expect(a.spikes.first.trace.length, 55);
+    });
+
+    test('giorni di calendario validi e andamento', () {
+      expect(a.calDays.length, 14);
+      expect(a.trend.length, 1);
+      expect(a.trend.first.mean, closeTo(v['Media']!, 1e-9));
+    });
+
     test('AGP: 48 fasce con percentili ordinati', () {
       expect(a.agp.length, 48);
       for (final f in a.agp) {

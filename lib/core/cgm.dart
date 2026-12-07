@@ -400,6 +400,45 @@ class CgmFlag {
   const CgmFlag(this.title, this.text);
 }
 
+/// Un giorno di calendario con almeno il 70 % di copertura.
+class CgmDay {
+  final int day; // giorni dall'origine
+  final List<double> tm; // minuto del giorno di ogni punto della griglia
+  final List<double> g; // NaN dove manca
+  final double mean;
+  final double sd;
+  final double tir; // % tra 70 e 180
+  final double tbr; // % sotto 70
+  const CgmDay({
+    required this.day,
+    required this.tm,
+    required this.g,
+    required this.mean,
+    required this.sd,
+    required this.tir,
+    required this.tbr,
+  });
+}
+
+/// Uno spike glicemico (definizione di Ginart e Loesche, preprint 2026).
+class CgmSpike {
+  final double base;
+  final double height;
+  final double width; // minuti, NaN se non risolto
+  final List<double> trace; // 55 punti ogni 5 minuti, da -90 a +180 minuti dal picco, relativi alla base
+  const CgmSpike(this.base, this.height, this.width, this.trace);
+}
+
+/// Misure di un periodo di 14 giorni, per l'andamento nel tempo.
+class CgmWindowStat {
+  final double end;
+  final double mean;
+  final double cv;
+  final double tir;
+  final double tbr;
+  const CgmWindowStat(this.end, this.mean, this.cv, this.tir, this.tbr);
+}
+
 class CgmAnalysis {
   final double start;
   final double end;
@@ -412,6 +451,12 @@ class CgmAnalysis {
   final double maxGapMin;
   final List<String> notes;
   final List<CgmFlag> flags;
+  final List<CgmDay> calDays;
+  final List<List<double>> markov; // probabilità di transizione 5x5
+  final List<List<double>> markovCounts;
+  final List<double> poincare; // media x, media y, a, b, angolo (rad)
+  final List<CgmSpike> spikes;
+  final List<CgmWindowStat> trend;
 
   const CgmAnalysis({
     required this.start,
@@ -425,7 +470,19 @@ class CgmAnalysis {
     required this.maxGapMin,
     required this.notes,
     required this.flags,
+    this.calDays = const [],
+    this.markov = const [],
+    this.markovCounts = const [],
+    this.poincare = const [],
+    this.spikes = const [],
+    this.trend = const [],
   });
+
+  CgmAnalysis withTrend(List<CgmWindowStat> t) => CgmAnalysis(
+        start: start, end: end, v: v, valid: valid, gridTime: gridTime, grid: grid, agp: agp,
+        gapsOver15: gapsOver15, maxGapMin: maxGapMin, notes: notes, flags: flags, calDays: calDays,
+        markov: markov, markovCounts: markovCounts, poincare: poincare, spikes: spikes, trend: t,
+      );
 
   bool get hasMetrics => v.containsKey('Media');
   double get days => (end - start) / 1440.0;
@@ -458,7 +515,37 @@ CgmAnalysis analyzeCgm(CgmSeries s) {
     t0 = w.$1;
     t1 = w.$2;
   }
-  return analyzeCgmWindow(s, t0, t1, notes);
+  final an = analyzeCgmWindow(s, t0, t1, notes);
+  return an.hasMetrics ? an.withTrend(cgmTrend(s, t1)) : an;
+}
+
+/// Periodi di 14 giorni consecutivi, all'indietro dalla fine di quello analizzato,
+/// con copertura di almeno 70 %. Il più vecchio per primo.
+List<CgmWindowStat> cgmTrend(CgmSeries s, double endRef) {
+  const len = kCgmMinDays * 1440.0;
+  final out = <CgmWindowStat>[];
+  var e = endRef;
+  final tmin = s.t.first;
+  while (e >= tmin) {
+    final st = e - len;
+    final n = _lowerBound(s.t, e) - _lowerBound(s.t, st);
+    if (n / (kCgmMinDays * kCgmPerDay) >= kCgmMinCov) {
+      final x = _finite(cgmGrid(s.t, s.g, st, e).g);
+      if (x.length >= 2 * kCgmPerDay) {
+        final m = _mean(x);
+        out.add(CgmWindowStat(
+          e,
+          m,
+          cgmSd(x) / m * 100,
+          100.0 * x.where((q) => q >= 70 && q < 180).length / x.length,
+          100.0 * x.where((q) => q < 70).length / x.length,
+        ));
+      }
+    }
+    e = st;
+  }
+  out.sort((a, b) => a.end.compareTo(b.end));
+  return out;
 }
 
 CgmAnalysis analyzeCgmWindow(CgmSeries s, double t0, double t1, List<String> notes) {
@@ -503,6 +590,7 @@ CgmAnalysis analyzeCgmWindow(CgmSeries s, double t0, double t1, List<String> not
   v['P25'] = cgmPercentile(sorted, 25);
   v['P75'] = cgmPercentile(sorted, 75);
   v['P95'] = cgmPercentile(sorted, 95);
+  v['IQR'] = v['P75']! - v['P25']!;
   v['SD'] = sd;
   v['CV_%'] = sd / mean * 100;
   v['GMI_%'] = 3.31 + 0.02392 * mean;
@@ -555,25 +643,23 @@ CgmAnalysis analyzeCgmWindow(CgmSeries s, double t0, double t1, List<String> not
   }
 
   // giorni di calendario con almeno il 70 % di copertura
-  final dayArrays = <List<double>>[];
-  {
-    var cur = <double>[];
-    int? curDay;
-    for (var i = 0; i < gi.length; i++) {
-      final d = (gr.time[i] / 1440.0).floor();
-      if (curDay != null && d != curDay) {
-        dayArrays.add(cur);
-        cur = <double>[];
-      }
-      curDay = d;
-      cur.add(gi[i]);
-    }
-    if (cur.isNotEmpty) dayArrays.add(cur);
+  final calKeys = [for (final t in gr.time) (t / 1440.0).floor()];
+  final calDays = <CgmDay>[];
+  for (final r in _runs(calKeys)) {
+    final gd = gi.sublist(r.$2, r.$3);
+    final fin = _finite(gd);
+    if (fin.length < kCgmMinDayCov * kCgmPerDay) continue;
+    calDays.add(CgmDay(
+      day: r.$1,
+      tm: [for (var i = r.$2; i < r.$3; i++) gr.time[i] - r.$1 * 1440.0],
+      g: gd,
+      mean: _mean(fin),
+      sd: cgmSd(fin),
+      tir: 100.0 * fin.where((e) => e >= 70 && e < 180).length / fin.length,
+      tbr: 100.0 * fin.where((e) => e < 70).length / fin.length,
+    ));
   }
-  final valids = [
-    for (final d in dayArrays)
-      if (_finite(d).length >= kCgmMinDayCov * kCgmPerDay) d
-  ];
+  final valids = [for (final d in calDays) d.g];
   v['giorni_validi_calendario'] = valids.length.toDouble();
   if (valids.length >= kCgmMinDaysDaily) {
     final pos = <double>[], neg = <double>[];
@@ -593,6 +679,65 @@ CgmAnalysis analyzeCgmWindow(CgmSeries s, double t0, double t1, List<String> not
     if (pos.isNotEmpty && neg.isNotEmpty) v['MAGE'] = (v['MAGE+']! + v['MAGE-']!.abs()) / 2;
   }
 
+  // ADRR: giorni di 24 ore trascorse dall'inizio del periodo (versione rGV)
+  final elKeys = [for (final t in gr.time) ((t - t0) / 1440.0).floor()];
+  final elValid = <List<double>>[];
+  for (final r in _runs(elKeys)) {
+    final gd = gi.sublist(r.$2, r.$3);
+    if (_finite(gd).length >= kCgmMinDayCov * kCgmPerDay) elValid.add(gd);
+  }
+  if (elValid.length >= kCgmMinDaysDaily) {
+    var lr = 0.0, hr = 0.0;
+    for (final d in elValid) {
+      var ml = 0.0, mh = 0.0;
+      for (final e in d) {
+        if (!e.isFinite) continue;
+        final f = _fRisk(e);
+        final rr = 10 * f * f;
+        if (f < 0 && rr > ml) ml = rr;
+        if (f > 0 && rr > mh) mh = rr;
+      }
+      lr += ml;
+      hr += mh;
+    }
+    lr /= elValid.length;
+    hr /= elValid.length;
+    v['LR_rGV'] = lr;
+    v['HR_rGV'] = hr;
+    v['ADRR_rGV'] = lr + hr;
+  }
+
+  // aree
+  v['AUC_mgh/dl'] = _auc(gi);
+  v['AUC100_mgh/dl'] = _auc(gi, thr: 100.0);
+  final hours = [for (final t in gr.time) ((t - (t / 1440.0).floor() * 1440.0) / 60.0).floor()];
+  for (final fascia in const [('sonno', 72), ('veglia', 216)]) {
+    final vals = <double>[];
+    for (final r in _runs(calKeys)) {
+      final gd = <double>[
+        for (var i = r.$2; i < r.$3; i++)
+          if ((fascia.$1 == 'sonno') == (hours[i] < 6)) gi[i]
+      ];
+      if (_finite(gd).length >= kCgmMinDayCov * fascia.$2) vals.add(_auc(gd));
+    }
+    if (vals.length >= kCgmMinDaysDaily) v['AUC_${fascia.$1}_mgh/dl'] = _mean(vals);
+    v['AUC_${fascia.$1}_giorni'] = vals.length.toDouble();
+  }
+
+  // spike glicemici
+  final (spikes, nIdonei) = _spikes(gr.time, gi);
+  v['Spike_giorni_idonei'] = nIdonei.toDouble();
+  v['Spike_n'] = spikes.length.toDouble();
+  final spikeOk = nIdonei >= 5;
+  if (spikeOk && nIdonei > 0) v['Spike_freq_die'] = spikes.length / nIdonei;
+  if (spikeOk && spikes.isNotEmpty) v['Spike_altezza_media'] = _mean([for (final e in spikes) e.height]);
+  final wl = [for (final e in spikes) if (e.width.isFinite) e.width];
+  v['Spike_n_risolti'] = wl.length.toDouble();
+  if (spikeOk && wl.length >= 5) {
+    v['Spike_larghezza_media'] = _mean(wl);
+    v['Spike_larghezza_mediana'] = cgmPercentile([...wl]..sort(), 50);
+  }
+
   // indici di rischio (versione rGV)
   var sl = 0.0, sh = 0.0;
   var nl = 0, nh = 0;
@@ -609,6 +754,89 @@ CgmAnalysis analyzeCgmWindow(CgmSeries s, double t0, double t1, List<String> not
   v['LBGI_rGV'] = nl > 0 ? sl / nl : 0.0;
   v['HBGI_rGV'] = nh > 0 ? sh / nh : 0.0;
 
+  // GRADE (rGV: mediana) e M-value (rGV: senza termine di ampiezza)
+  {
+    final hh = <double>[], mm = <double>[];
+    for (final e in x) {
+      final q = e / kCgmG18;
+      final b = _log10(_log10(q)) + 0.15554147;
+      hh.add(math.min(425.0 * b * b, 50.0));
+      mm.add(e);
+    }
+    final tot = hh.reduce((p, q) => p + q);
+    var lowS = 0.0, highS = 0.0;
+    for (var i = 0; i < hh.length; i++) {
+      final q = mm[i] / kCgmG18;
+      if (q < 3.9) lowS += hh[i];
+      if (q > 7.8) highS += hh[i];
+    }
+    v['GRADE_rGV'] = cgmPercentile([...hh]..sort(), 50);
+    v['GRADE_rGV_basso_%'] = lowS / tot * 100;
+    v['GRADE_rGV_alto_%'] = highS / tot * 100;
+    v['GRADE_rGV_target_%'] = 100 - v['GRADE_rGV_basso_%']! - v['GRADE_rGV_alto_%']!;
+    var ms = 0.0;
+    for (final e in x) {
+      final y = 10 * _log10(e / 120.0);
+      ms += (y * y * y).abs();
+    }
+    v['M-value_rGV'] = ms / x.length;
+  }
+
+  // GRI e COGI
+  final ipo = v['TBR_<54_%']! + 0.8 * v['TBR_54-70_%']!;
+  final iper = v['TAR_>=250_%']! + 0.5 * v['TAR_180-250_%']!;
+  v['GRI_ipo'] = ipo;
+  v['GRI_iper'] = iper;
+  v['GRI'] = 3.0 * ipo + 1.6 * iper;
+  {
+    final tbr = v['TBR_<70_%']!;
+    final sTir = v['TIR_70-180_%']!;
+    final sTbr = (tbr >= 0 && tbr < 15) ? 100 * (1 - tbr / 15) : 0.0;
+    final sGv = sd < 18 ? 100.0 : (sd < 108 ? 100 * (1 - (sd - 18) / 90) : 0.0);
+    v['COGI_TIR'] = sTir;
+    v['COGI_TBR'] = sTbr;
+    v['COGI_GV'] = sGv;
+    v['COGI'] = 0.50 * sTir + 0.35 * sTbr + 0.15 * sGv;
+  }
+
+  // Poincaré e catena di Markov
+  var poin = const <double>[];
+  if (p1.length > 2) {
+    final mx = _mean(p1), my = _mean(c1);
+    var sxx = 0.0, syy = 0.0, sxy = 0.0;
+    for (var i = 0; i < p1.length; i++) {
+      final dx = p1[i] - mx, dy = c1[i] - my;
+      sxx += dx * dx;
+      syy += dy * dy;
+      sxy += dx * dy;
+    }
+    final dn = p1.length - 1;
+    sxx /= dn;
+    syy /= dn;
+    sxy /= dn;
+    final tr = (sxx + syy) / 2;
+    final dt = math.sqrt((sxx - syy) * (sxx - syy) / 4 + sxy * sxy);
+    final aa = 2 * math.sqrt(tr + dt);
+    final bb = 2 * math.sqrt(math.max(tr - dt, 0.0));
+    v['Poincare_a'] = aa;
+    v['Poincare_b'] = bb;
+    v['Poincare_ecc'] = math.sqrt(1 - bb * bb / (aa * aa));
+    poin = [mx, my, aa, bb, 0.5 * math.atan2(2 * sxy, sxx - syy)];
+  }
+  final cnt5 = List.generate(5, (_) => List<double>.filled(5, 0.0));
+  for (var i = 0; i < p1.length; i++) {
+    cnt5[_state(p1[i])][_state(c1[i])] += 1;
+  }
+  final prob5 = [
+    for (final row in cnt5)
+      () {
+        final sm = row.reduce((p, q) => p + q);
+        return [for (final e in row) sm > 0 ? e / sm : 0.0];
+      }()
+  ];
+  final ent = _markovEntropy(prob5);
+  if (ent != null) v['Entropia_Markov'] = ent;
+
   // AGP: percentili per fascia di 30 minuti del giorno
   final bins = List.generate(48, (_) => <double>[]);
   for (var i = 0; i < gi.length; i++) {
@@ -618,7 +846,7 @@ CgmAnalysis analyzeCgmWindow(CgmSeries s, double t0, double t1, List<String> not
   }
   final agp = <List<double>>[];
   for (final bn in bins) {
-    if (bn.length < 5) {
+    if (bn.length < 10) {
       agp.add(const []);
       continue;
     }
@@ -630,7 +858,184 @@ CgmAnalysis analyzeCgmWindow(CgmSeries s, double t0, double t1, List<String> not
     start: t0, end: t1, v: v, valid: valid, gridTime: gr.time, grid: gi, agp: agp,
     gapsOver15: gaps, maxGapMin: maxGap, notes: notes,
     flags: valid ? cgmFlags(v) : const [],
+    calDays: calDays, markov: prob5, markovCounts: cnt5, poincare: poin, spikes: spikes,
   );
+}
+
+const double kCgmG18 = 18.018;
+
+double _log10(double x) => math.log(x) / math.ln10;
+
+/// Gruppi contigui di chiave uguale: (chiave, da, a) con `a` escluso.
+List<(int, int, int)> _runs(List<int> keys) {
+  final out = <(int, int, int)>[];
+  var s = 0;
+  for (var i = 1; i <= keys.length; i++) {
+    if (i == keys.length || keys[i] != keys[s]) {
+      if (keys.isNotEmpty) out.add((keys[s], s, i));
+      s = i;
+    }
+  }
+  return out;
+}
+
+double _auc(List<double> g, {double? thr}) {
+  final (p, c) = _pairs(g, 1);
+  var sum = 0.0;
+  for (var i = 0; i < p.length; i++) {
+    if (thr == null) {
+      sum += (p[i] + c[i]) / 2;
+    } else if (p[i] >= thr && c[i] >= thr) {
+      sum += ((p[i] - thr) + (c[i] - thr)) / 2;
+    }
+  }
+  return sum * kCgmStep / 60.0;
+}
+
+/// 0: fino a 54, 1: 54-70, 2: 70-180, 3: 180-250, 4: oltre 250 (soglie del Markov di GVC-Calc).
+int _state(double g) {
+  var s = 0;
+  for (final t in const [54.0000001, 70.0000001, 180.0000001, 250.0000001]) {
+    if (g >= t) s++;
+  }
+  return s;
+}
+
+/// Entropia media pesata con la distribuzione stazionaria (minimi quadrati), logaritmo naturale.
+double? _markovEntropy(List<List<double>> p) {
+  const n = 5;
+  // sistema (P^T - I) pi = 0 con somma pi = 1, risolto ai minimi quadrati con le equazioni normali
+  final rows = <List<double>>[
+    for (var j = 0; j < n; j++) [for (var i = 0; i < n; i++) p[i][j] - (i == j ? 1.0 : 0.0)],
+    List<double>.filled(n, 1.0),
+  ];
+  final rhs = [...List<double>.filled(n, 0.0), 1.0];
+  final a = List.generate(n, (i) => List<double>.filled(n + 1, 0.0));
+  for (var i = 0; i < n; i++) {
+    for (var j = 0; j < n; j++) {
+      var s = 0.0;
+      for (var k = 0; k < rows.length; k++) {
+        s += rows[k][i] * rows[k][j];
+      }
+      a[i][j] = s;
+    }
+    var s = 0.0;
+    for (var k = 0; k < rows.length; k++) {
+      s += rows[k][i] * rhs[k];
+    }
+    a[i][n] = s;
+  }
+  for (var c = 0; c < n; c++) {
+    var piv = c;
+    for (var r = c + 1; r < n; r++) {
+      if (a[r][c].abs() > a[piv][c].abs()) piv = r;
+    }
+    if (a[piv][c].abs() < 1e-14) return null;
+    final tmp = a[c];
+    a[c] = a[piv];
+    a[piv] = tmp;
+    for (var r = 0; r < n; r++) {
+      if (r == c) continue;
+      final f = a[r][c] / a[c][c];
+      for (var k = c; k <= n; k++) {
+        a[r][k] -= f * a[c][k];
+      }
+    }
+  }
+  final pi = [for (var i = 0; i < n; i++) a[i][n] / a[i][i]];
+  var h = 0.0;
+  for (var i = 0; i < n; i++) {
+    var e = 0.0;
+    for (var j = 0; j < n; j++) {
+      if (p[i][j] > 0) e -= p[i][j] * math.log(p[i][j]);
+    }
+    h += pi[i] * e;
+  }
+  return h;
+}
+
+/// Spike: massimo locale di almeno 30 mg/dL sopra il minimo dei 90 minuti precedenti, picchi entro
+/// 30 minuti fusi (resta il più alto). Larghezza = minuti sopra metà della salita, solo per gli spike
+/// che tornano a metà altezza entro 6 ore, prima di un picco successivo, di un dato mancante o della mezzanotte.
+(List<CgmSpike>, int) _spikes(List<double> grid, List<double> gi) {
+  const back = 18, merge = 6, maxAfter = 72;
+  final n = gi.length;
+  final cs = List<int>.filled(n + 1, 0);
+  for (var i = 0; i < n; i++) {
+    cs[i + 1] = cs[i] + (gi[i].isFinite ? 1 : 0);
+  }
+  final ok = List<bool>.filled(n, false);
+  for (var i = back; i < n - 1; i++) {
+    ok[i] = (cs[i + 2] - cs[i - back]) == back + 2;
+  }
+  final day = [for (final t in grid) (t / 1440.0).floor()];
+  final perDay = <int, int>{};
+  for (var i = 0; i < n; i++) {
+    if (ok[i]) perDay[day[i]] = (perDay[day[i]] ?? 0) + 1;
+  }
+  final idonei = {
+    for (final e in perDay.entries)
+      if (e.value >= 192) e.key
+  };
+  final pk = <int>[];
+  for (var i = back; i < n - 1; i++) {
+    if (!ok[i] || !(gi[i] >= gi[i - 1] && gi[i] > gi[i + 1])) continue;
+    var mn = double.infinity;
+    for (var k = i - back; k < i; k++) {
+      if (gi[k] < mn) mn = gi[k];
+    }
+    if (gi[i] - mn >= 30.0) {
+      if (pk.isNotEmpty && i - pk.last <= merge) {
+        if (gi[i] > gi[pk.last]) pk[pk.length - 1] = i;
+      } else {
+        pk.add(i);
+      }
+    }
+  }
+  final ev = <CgmSpike>[];
+  for (var j = 0; j < pk.length; j++) {
+    final p = pk[j];
+    if (!idonei.contains(day[p])) continue;
+    var base = double.infinity;
+    for (var k = p - back; k < p; k++) {
+      if (gi[k] < base) base = gi[k];
+    }
+    final h = gi[p] - base;
+    final half = base + h / 2;
+    var w = double.nan;
+    var a = p;
+    while (a > 0 && gi[a - 1].isFinite && gi[a] >= half) {
+      a--;
+    }
+    if (gi[a] < half && a < p) {
+      final tUp = grid[a] + (half - gi[a]) / (gi[a + 1] - gi[a]) * kCgmStep;
+      final nxt = j + 1 < pk.length ? pk[j + 1] : n;
+      var k = p + 1;
+      while (k < n && k - p <= maxAfter && k < nxt && gi[k].isFinite && day[k] == day[p]) {
+        if (gi[k] < half) {
+          final tDn = grid[k - 1] + (gi[k - 1] - half) / (gi[k - 1] - gi[k]) * kCgmStep;
+          w = tDn - tUp;
+          break;
+        }
+        k++;
+      }
+    }
+    final i0 = math.max(0, p - back), i1 = math.min(n, p + 37);
+    final tr = List<double>.filled(back + 37, double.nan);
+    for (var k = i0; k < i1; k++) {
+      tr[back - (p - i0) + (k - i0)] = gi[k] - base;
+    }
+    ev.add(CgmSpike(base, h, w, tr));
+  }
+  return (ev, idonei.length);
+}
+
+String cgmGriZone(double gri) {
+  if (gri < 20) return 'A';
+  if (gri < 40) return 'B';
+  if (gri < 60) return 'C';
+  if (gri < 80) return 'D';
+  return 'E';
 }
 
 String cgmFmt(double x, [int d = 1]) => x.toStringAsFixed(d).replaceAll('.', ',');

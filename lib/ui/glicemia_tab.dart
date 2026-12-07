@@ -17,15 +17,42 @@ const Color _cHigh2 = Color(0xFFF28C28); // 250 e oltre
 const Color _cLine = Color(0xFF9FB3C8);
 const Color _cTrace = Color(0xFFE6EEF5);
 const Color _cBandFill = Color(0x243CB043);
+const Color _cGrid = Color(0x339FB3C8);
 const Color _cAgpOuter = Color(0x403E8EDE);
 const Color _cAgpInner = Color(0x803E8EDE);
 const Color _cAgpMedian = Color(0xFFFFFFFF);
+const Color _cNight = Color(0x2294A3B8);
+const Color _cBlue = Color(0xFF3E8EDE);
+const Color _cRed = Color(0xFFD9534F);
 
 String _fmtT(double minutes) {
   final d = DateTime.fromMillisecondsSinceEpoch((minutes * 60000).round(), isUtc: true);
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
 }
+
+String _dm(int epochDay) {
+  final d = DateTime.fromMillisecondsSinceEpoch(epochDay * 86400000, isUtc: true);
+  return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+}
+
+String _my(double minutes) {
+  final d = DateTime.fromMillisecondsSinceEpoch((minutes * 60000).round(), isUtc: true);
+  return '${d.month.toString().padLeft(2, '0')}/${(d.year % 100).toString().padLeft(2, '0')}';
+}
+
+/// Una riga della tabella delle misure.
+class _R {
+  final String label;
+  final String key;
+  final String unit;
+  final int dec;
+  final String? ref;
+  const _R(this.label, this.key, this.unit, this.dec, {this.ref});
+}
+
+const String _hill = 'rif. non diabetici (Hill 2011, 72 h): ';
+const String _levels = 'coorte Levels, preprint, mediana (IQR): ';
 
 /// Scheda glicemia: importa il file di un sensore, calcola le misure descrittive e le mostra.
 /// I dati restano sul dispositivo e sono legati al soggetto.
@@ -132,9 +159,49 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
           _flagsCard(a, tt),
           _rangeCard(a, tt),
           _chartCard('Andamento del periodo', 'Fascia verde: 70-180 mg/dL', 190, _TracePainter(a), tt),
+          if (a.spikes.length >= 5)
+            _chartCard(
+                'Spike glicemici',
+                '${a.spikes.length} spike sovrapposti e allineati sul picco; in bianco la mediana, in rosso metà dell\'altezza mediana',
+                190,
+                _SpikePainter(a),
+                tt),
           if (a.agp.any((f) => f.length == 5))
-            _chartCard('Profilo giornaliero (AGP)', 'Mediana, 25-75° e 5-95° percentile per fascia di 30 minuti', 210,
-                _AgpPainter(a), tt),
+            _chartCard(
+                'Profilo giornaliero (AGP)',
+                'Mediana, 25-75° e 5-95° percentile per fascia di 30 minuti; in grigio la notte (00-06)',
+                210,
+                _AgpPainter(a),
+                tt),
+          _chartCard('Distribuzione delle letture', 'Istogramma a passi di 2 mg/dL; fascia verde 70-180, linea bianca la mediana',
+              150, _HistPainter(a), tt),
+          if (a.calDays.isNotEmpty) ...[
+            _chartCard('Media e SD per giorno', 'Solo giorni con almeno 70% di copertura; fascia verde 70-180', 170,
+                _DayMeanPainter(a), tt),
+            _chartCard('Quota di tempo per giorno', 'Verde tra 70 e 180 mg/dL, arancio sotto 70', 150, _DayTirPainter(a), tt),
+            _chartCard('Tracce giornaliere', 'In calendario, da lunedì a domenica: in giallo sopra 180 mg/dL, in rosso sotto 70',
+                _calHeight(a), _CalendarPainter(a), tt),
+          ],
+          if (a.v.containsKey('GRI'))
+            _chartCard(
+                'GRI (indice di rischio glicemico)',
+                'GRI ${cgmFmt(a.v['GRI']!)}, zona ${cgmGriZone(a.v['GRI']!)}. Zone A-E (Klonoff 2023), ricavate su popolazioni con diabete',
+                240,
+                _GriPainter(a),
+                tt),
+          if (a.poincare.isNotEmpty)
+            _chartCard('Grafico di Poincaré', 'Coppie g(t) e g(t+5 min); in rosso l\'ellisse con gli assi a e b', 280,
+                _PoincarePainter(a), tt),
+          if (a.markov.isNotEmpty)
+            _chartCard('Transizioni tra fasce (Markov)',
+                'Probabilità di passare dalla fascia di una lettura a quella della successiva', 230, _MarkovPainter(a), tt),
+          if (a.trend.length >= 2)
+            _chartCard(
+                'Andamento sui periodi di 14 giorni',
+                '${a.trend.length} periodi consecutivi con copertura di almeno 70%; l\'ultimo è quello analizzato',
+                320,
+                _TrendPainter(a),
+                tt),
           _metricsCard(a, tt),
         ],
         _notesCard(a, tt),
@@ -272,21 +339,24 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
       Text(title, style: tt.titleSmall),
       Text(sub, style: tt.bodySmall),
       const SizedBox(height: 8),
-      SizedBox(height: height, child: CustomPaint(painter: painter, size: Size.infinite)),
+      SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: painter)),
     ]));
   }
 
   Widget _metricsCard(CgmAnalysis a, TextTheme tt) {
-    Widget section(String title, List<(String, String, String, int)> rows) {
+    Widget section(String title, List<_R> rows) {
       final out = <Widget>[];
       for (final r in rows) {
-        final x = a.v[r.$2];
+        final x = a.v[r.key];
         if (x == null) continue;
         out.add(Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(children: [
-            Expanded(child: Text(r.$1)),
-            Text(r.$3.isEmpty ? cgmFmt(x, r.$4) : '${cgmFmt(x, r.$4)} ${r.$3}'),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(r.label)),
+              Text(r.unit.isEmpty ? cgmFmt(x, r.dec) : '${cgmFmt(x, r.dec)} ${r.unit}'),
+            ]),
+            if (r.ref != null) Text(r.ref!, style: tt.bodySmall),
           ]),
         ));
       }
@@ -301,37 +371,78 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
       );
     }
 
+    final gri = a.v['GRI'];
     return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Misure', style: tt.titleMedium),
       section('Livello della glicemia', const [
-        ('Media', 'Media', 'mg/dL', 1),
-        ('Mediana', 'Mediana', 'mg/dL', 0),
-        ('Minimo', 'Min', 'mg/dL', 0),
-        ('Massimo', 'Max', 'mg/dL', 0),
-        ('5° percentile', 'P5', 'mg/dL', 0),
-        ('25° percentile', 'P25', 'mg/dL', 0),
-        ('75° percentile', 'P75', 'mg/dL', 0),
-        ('95° percentile', 'P95', 'mg/dL', 0),
-        ('GMI', 'GMI_%', '%', 2),
+        _R('Media', 'Media', 'mg/dL', 1),
+        _R('Mediana', 'Mediana', 'mg/dL', 0),
+        _R('Minimo', 'Min', 'mg/dL', 0),
+        _R('Massimo', 'Max', 'mg/dL', 0),
+        _R('5° percentile', 'P5', 'mg/dL', 0),
+        _R('25° percentile', 'P25', 'mg/dL', 0),
+        _R('75° percentile', 'P75', 'mg/dL', 0),
+        _R('95° percentile', 'P95', 'mg/dL', 0),
+        _R('Intervallo interquartile (IQR)', 'IQR', 'mg/dL', 0),
+        _R('GMI', 'GMI_%', '%', 2),
+      ]),
+      section('Tempo e aree', const [
+        _R('Sotto 70 mg/dL (totale)', 'TBR_<70_%', '% del tempo', 1),
+        _R('Sopra 180 mg/dL (totale)', 'TAR_>180_%', '% del tempo', 1),
+        _R('AUC', 'AUC_mgh/dl', 'mg·h/dL', 0),
+        _R('AUC sopra 100 mg/dL', 'AUC100_mgh/dl', 'mg·h/dL', 1),
+        _R('AUC giornaliera media, veglia (06-24)', 'AUC_veglia_mgh/dl', 'mg·h/dL', 0),
+        _R('AUC giornaliera media, sonno (00-06)', 'AUC_sonno_mgh/dl', 'mg·h/dL', 0),
       ]),
       section('Variabilità', const [
-        ('Deviazione standard (SD)', 'SD', 'mg/dL', 1),
-        ('Coefficiente di variazione (CV)', 'CV_%', '%', 1),
-        ('MAG', 'MAG', 'mg/dL/h', 1),
-        ('GVP', 'GVP_%', '%', 1),
-        ('MAGE in salita', 'MAGE+', 'mg/dL', 1),
-        ('MAGE in discesa', 'MAGE-', 'mg/dL', 1),
-        ('MAGE', 'MAGE', 'mg/dL', 1),
-        ('Lability Index (k = 60 min)', 'LI_rGV_k60', '(mg/dL)²/h', 1),
-        ('MODD', 'MODD_paper', 'mg/dL', 1),
-        ('CONGA 1 h', 'CONGA1_paper', 'mg/dL', 1),
-        ('CONGA 2 h', 'CONGA2_paper', 'mg/dL', 1),
-        ('CONGA 4 h', 'CONGA4_paper', 'mg/dL', 1),
-        ('J-index', 'J-index', '', 1),
+        _R('Deviazione standard (SD)', 'SD', 'mg/dL', 1),
+        _R('Coefficiente di variazione (CV)', 'CV_%', '%', 1),
+        _R('MAG', 'MAG', 'mg/dL/h', 1),
+        _R('GVP', 'GVP_%', '%', 1),
+        _R('MAGE in salita', 'MAGE+', 'mg/dL', 1),
+        _R('MAGE in discesa', 'MAGE-', 'mg/dL', 1),
+        _R('MAGE', 'MAGE', 'mg/dL', 1, ref: '${_hill}0-50,4'),
+        _R('Lability Index (k = 60 min)', 'LI_rGV_k60', '(mg/dL)²/h', 1, ref: '${_hill}0-1523'),
+        _R('MODD', 'MODD_paper', 'mg/dL', 1),
+        _R('CONGA 1 h', 'CONGA1_paper', 'mg/dL', 1),
+        _R('CONGA 2 h', 'CONGA2_paper', 'mg/dL', 1),
+        _R('CONGA 4 h', 'CONGA4_paper', 'mg/dL', 1),
+        _R('J-index', 'J-index', '', 1, ref: '${_hill}4,7-23,6'),
       ]),
-      section('Indici di rischio', const [
-        ('LBGI', 'LBGI_rGV', '', 2),
-        ('HBGI', 'HBGI_rGV', '', 2),
+      section('Indici di rischio', [
+        const _R('LBGI', 'LBGI_rGV', '', 2, ref: '${_hill}0-6,9'),
+        const _R('HBGI', 'HBGI_rGV', '', 2, ref: '${_hill}0-7,7'),
+        const _R('ADRR', 'ADRR_rGV', '', 1, ref: '${_hill}0-8,7'),
+        const _R('   di cui rischio basso (LR)', 'LR_rGV', '', 1),
+        const _R('   di cui rischio alto (HR)', 'HR_rGV', '', 1),
+        const _R('GRADE (mediana)', 'GRADE_rGV', '', 2, ref: '${_hill}0-4,7'),
+        const _R('   quota da glicemie basse (< 3,9 mmol/L)', 'GRADE_rGV_basso_%', '%', 0),
+        const _R('   quota da glicemie in target (3,9-7,8 mmol/L)', 'GRADE_rGV_target_%', '%', 0),
+        const _R('   quota da glicemie alte (> 7,8 mmol/L)', 'GRADE_rGV_alto_%', '%', 0),
+        const _R('M-value (indice 120 mg/dL)', 'M-value_rGV', '', 1, ref: '${_hill}0-12,5'),
+        _R(gri == null ? 'GRI' : 'GRI (zona ${cgmGriZone(gri)})', 'GRI', '', 1),
+        const _R('   componente ipoglicemica', 'GRI_ipo', '', 1),
+        const _R('   componente iperglicemica', 'GRI_iper', '', 1),
+        const _R('COGI', 'COGI', '', 1),
+        const _R('   punteggio TIR', 'COGI_TIR', '', 1),
+        const _R('   punteggio TBR', 'COGI_TBR', '', 1),
+        const _R('   punteggio variabilità', 'COGI_GV', '', 1),
+      ]),
+      section('Poincaré ed entropia', const [
+        _R('Asse maggiore (a)', 'Poincare_a', 'mg/dL', 1),
+        _R('Asse minore (b)', 'Poincare_b', 'mg/dL', 1),
+        _R('Eccentricità', 'Poincare_ecc', '', 3),
+        _R('Entropia di Markov (massimo ln 5 = 1,609)', 'Entropia_Markov', '', 3),
+      ]),
+      section('Spike glicemici', const [
+        _R('Glicemia media', 'Media', 'mg/dL', 1, ref: '${_levels}106 (100-112)'),
+        _R('Spike al giorno', 'Spike_freq_die', '', 1, ref: '${_levels}4,0 (2,9-5,2)'),
+        _R('Altezza media', 'Spike_altezza_media', 'mg/dL', 0, ref: '${_levels}43,3 (41,0-46,0)'),
+        _R('Larghezza media', 'Spike_larghezza_media', 'min', 0, ref: '${_levels}66 (60-73)'),
+        _R('Larghezza mediana', 'Spike_larghezza_mediana', 'min', 0),
+        _R('Spike rilevati', 'Spike_n', '', 0),
+        _R('Spike con larghezza misurabile', 'Spike_n_risolti', '', 0),
+        _R('Giorni idonei', 'Spike_giorni_idonei', '', 0),
       ]),
     ]));
   }
@@ -345,13 +456,27 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
     if (a.hasMetrics && !a.v.containsKey('MAGE')) {
       lines.add('MAGE non calcolabile: nessuna escursione oltre la SD giornaliera, oppure meno di 3 giorni validi.');
     }
+    if (a.hasMetrics && !a.v.containsKey('Spike_freq_die')) {
+      lines.add('Spike: servono almeno 5 giorni idonei (16 ore con i 90 minuti precedenti completi).');
+    }
+    if (a.hasMetrics) {
+      lines.add('Formule di GVC-Calc. LBGI, HBGI, ADRR, GRADE e M-value sono nella versione rGV, il Lability Index con k = 60 minuti. '
+          'Le misure sono calcolate su una griglia a 5 minuti: le lacune fino a 15 minuti sono interpolate.');
+      lines.add('Riferimenti per soggetti non diabetici: Hill NR et al., Diabetes Technol Ther 2011;13:921-928, '
+          'doi 10.1089/dia.2010.0247, media ± 2 SD su 70 soggetti senza diabete e al massimo 72 ore di monitoraggio. '
+          'Sono intervalli indicativi, non soglie.');
+      lines.add('Zone GRI: A 0-20, B 20-40, C 40-60, D 60-80, E 80-100 (Klonoff DC et al., J Diabetes Sci Technol 2023), '
+          'ricavate su popolazioni con diabete.');
+      lines.add('Spike: massimo locale di almeno 30 mg/dL sopra il minimo dei 90 minuti precedenti (Ginart P, Loesche M, '
+          'medRxiv 2026, doi 10.64898/2026.11.03.26367126, preprint non sottoposto a revisione tra pari). '
+          'La coorte Levels non è un intervallo di riferimento: include persone con prediabete e sensori diversi.');
+    }
     lines.add('Un sensore sottocutaneo misura il glucosio interstiziale, con ritardo rispetto al capillare. '
         'Letture notturne molto basse possono essere artefatti da compressione.');
     return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Note', style: tt.titleSmall),
       const SizedBox(height: 4),
-      for (final l in lines)
-        Padding(padding: const EdgeInsets.only(top: 4), child: Text(l, style: tt.bodySmall)),
+      for (final l in lines) Padding(padding: const EdgeInsets.only(top: 4), child: Text(l, style: tt.bodySmall)),
     ]));
   }
 }
@@ -362,6 +487,19 @@ const String _kGlucoseDisclaimer =
     'definite per le persone con diabete: servono solo a dire quando far vedere i dati al medico.';
 
 // ---------------------------------------------------------------- grafici
+
+const double _kCalCell = 56;
+
+double _calHeight(CgmAnalysis a) => 18 * kLabelScale + _calRows(a) * _kCalCell;
+
+int _weekday(int epochDay) => (epochDay + 3) % 7; // lunedì = 0 (il giorno 0 è giovedì)
+
+int _calRows(CgmAnalysis a) {
+  if (a.calDays.isEmpty) return 0;
+  final first = a.calDays.first.day;
+  final start = first - _weekday(first);
+  return (a.calDays.last.day - start) ~/ 7 + 1;
+}
 
 void _label(Canvas c, String s, Offset o,
     {double size = 10, Color color = _cLine, bool right = false, bool center = false}) {
@@ -375,48 +513,121 @@ void _label(Canvas c, String s, Offset o,
   tp.paint(c, Offset(dx, o.dy - tp.height / 2));
 }
 
+/// Area del grafico con le trasformazioni dai dati ai pixel.
+class _Plot {
+  final double left;
+  final double top;
+  final double w;
+  final double h;
+  final double x0;
+  final double x1;
+  final double y0;
+  final double y1;
+
+  _Plot(Size size, this.x0, this.x1, this.y0, this.y1, {double l = 34, double b = 18, double t = 6, double r = 6})
+      : left = l * kLabelScale,
+        top = t,
+        w = size.width - l * kLabelScale - r,
+        h = size.height - t - b * kLabelScale;
+
+  bool get ok => w > 20 && h > 20;
+  double px(double x) => left + (x - x0) / (x1 - x0) * w;
+  double py(double y) => top + (1 - (y - y0) / (y1 - y0)) * h;
+  double get bottom => top + h;
+  double get right => left + w;
+
+  void band(Canvas c) {
+    c.drawRect(Rect.fromLTRB(left, py(180), right, py(70)), Paint()..color = _cBandFill);
+  }
+
+  void hLines(Canvas c, List<double> ys) {
+    final p = Paint()
+      ..color = _cGrid
+      ..strokeWidth = 0.6;
+    for (final y in ys) {
+      if (y < y0 || y > y1) continue;
+      c.drawLine(Offset(left, py(y)), Offset(right, py(y)), p);
+      _label(c, y.round().toString(), Offset(left - 4, py(y)), right: true);
+    }
+  }
+}
+
+double _maxFinite(List<double> g, double floor) {
+  var m = floor;
+  for (final x in g) {
+    if (x.isFinite && x > m) m = x;
+  }
+  return m;
+}
+
+class _HistPainter extends CustomPainter {
+  final CgmAnalysis a;
+  _HistPainter(this.a);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final hi = (math.max(200.0, _maxFinite(a.grid, 0)) / 2).ceil() * 2.0;
+    final nb = ((hi - 40) / 2).ceil();
+    final counts = List<int>.filled(nb, 0);
+    for (final x in a.grid) {
+      if (!x.isFinite) continue;
+      final i = ((x - 40) / 2).floor();
+      if (i >= 0 && i < nb) counts[i]++;
+    }
+    var cm = 1;
+    for (final c in counts) {
+      if (c > cm) cm = c;
+    }
+    final p = _Plot(size, 40, hi, 0, cm * 1.08);
+    if (!p.ok) return;
+    p.band(canvas);
+    final bar = Paint()..color = _cBlue;
+    for (var i = 0; i < nb; i++) {
+      if (counts[i] == 0) continue;
+      canvas.drawRect(Rect.fromLTRB(p.px(40.0 + 2 * i), p.py(counts[i].toDouble()), p.px(42.0 + 2 * i), p.py(0)), bar);
+    }
+    final med = a.v['Mediana'];
+    if (med != null) {
+      canvas.drawLine(
+          Offset(p.px(med), p.top),
+          Offset(p.px(med), p.bottom),
+          Paint()
+            ..color = _cAgpMedian
+            ..strokeWidth = 1.2);
+    }
+    for (var x = 50.0; x < hi; x += 50) {
+      _label(canvas, x.round().toString(), Offset(p.px(x), p.bottom + 9 * kLabelScale), center: true, size: 9);
+    }
+    _label(canvas, cm.toString(), Offset(p.left - 4, p.py(cm.toDouble())), right: true);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HistPainter old) => old.a != a;
+}
+
 class _TracePainter extends CustomPainter {
   final CgmAnalysis a;
   _TracePainter(this.a);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final left = 34.0 * kLabelScale;
-    const top = 6.0;
-    final bottom = 18.0 * kLabelScale;
-    const right = 6.0;
-    final w = size.width - left - right;
-    final h = size.height - top - bottom;
-    if (w <= 0 || h <= 0) return;
-    var ymax = 260.0;
-    for (final x in a.grid) {
-      if (x.isFinite && x > ymax) ymax = x;
-    }
-    ymax = (ymax / 20).ceil() * 20.0;
-    const ymin = 40.0;
-    double px(double t) => left + (t - a.start) / (a.end - a.start) * w;
-    double py(double g) => top + (1 - (g - ymin) / (ymax - ymin)) * h;
+    final ymax = (_maxFinite(a.grid, 260) / 20).ceil() * 20.0;
+    final p = _Plot(size, a.start, a.end, 40, ymax);
+    if (!p.ok) return;
+    p.band(canvas);
+    p.hLines(canvas, const [70.0, 180.0, 250.0]);
 
-    canvas.drawRect(Rect.fromLTRB(left, py(180), left + w, py(70)), Paint()..color = _cBandFill);
     final grid = Paint()
-      ..color = const Color(0x339FB3C8)
+      ..color = _cGrid
       ..strokeWidth = 0.6;
-    for (final y in const [70.0, 180.0, 250.0]) {
-      if (y > ymax) continue;
-      canvas.drawLine(Offset(left, py(y)), Offset(left + w, py(y)), grid);
-      _label(canvas, y.round().toString(), Offset(left - 4, py(y)), right: true);
-    }
-
     final days = (a.end - a.start) / 1440.0;
     final every = math.max(1, (days / 7).ceil());
     var k = 0;
     for (var t = (a.start / 1440).ceil() * 1440.0; t < a.end; t += 1440.0) {
-      final x = px(t);
-      canvas.drawLine(Offset(x, top), Offset(x, top + h), grid);
+      final x = p.px(t);
+      canvas.drawLine(Offset(x, p.top), Offset(x, p.bottom), grid);
       if (k % every == 0) {
-        final d = DateTime.fromMillisecondsSinceEpoch((t * 60000).round(), isUtc: true);
-        final txt = '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
-        _label(canvas, txt, Offset(x, top + h + 9 * kLabelScale), center: true, size: 9);
+        _label(canvas, _dm((t / 1440).round()), Offset(x, p.bottom + 9 * kLabelScale), center: true, size: 9);
       }
       k++;
     }
@@ -429,8 +640,8 @@ class _TracePainter extends CustomPainter {
         pen = false;
         continue;
       }
-      final x = px(a.gridTime[i]);
-      final y = py(math.min(math.max(g, ymin), ymax));
+      final x = p.px(a.gridTime[i]);
+      final y = p.py(math.min(math.max(g, 40.0), ymax));
       if (!pen) {
         path.moveTo(x, y);
         pen = true;
@@ -458,38 +669,25 @@ class _AgpPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final left = 34.0 * kLabelScale;
-    const top = 6.0;
-    final bottom = 18.0 * kLabelScale;
-    const right = 6.0;
-    final w = size.width - left - right;
-    final h = size.height - top - bottom;
-    if (w <= 0 || h <= 0) return;
     var ymax = 260.0;
     for (final f in a.agp) {
       if (f.length == 5 && f[4] > ymax) ymax = f[4];
     }
     ymax = (ymax / 20).ceil() * 20.0;
-    const ymin = 40.0;
-    double xc(int i) => left + (i + 0.5) * 30.0 / 1440.0 * w;
-    double py(double g) => top + (1 - (math.min(math.max(g, ymin), ymax) - ymin) / (ymax - ymin)) * h;
-
-    canvas.drawRect(Rect.fromLTRB(left, py(180), left + w, py(70)), Paint()..color = _cBandFill);
+    final p = _Plot(size, 0, 24, 40, ymax);
+    if (!p.ok) return;
+    canvas.drawRect(Rect.fromLTRB(p.left, p.top, p.px(6), p.bottom), Paint()..color = _cNight);
+    p.band(canvas);
+    p.hLines(canvas, const [54.0, 70.0, 180.0, 250.0]);
     final grid = Paint()
-      ..color = const Color(0x339FB3C8)
+      ..color = _cGrid
       ..strokeWidth = 0.6;
-    for (final y in const [70.0, 180.0, 250.0]) {
-      if (y > ymax) continue;
-      canvas.drawLine(Offset(left, py(y)), Offset(left + w, py(y)), grid);
-      _label(canvas, y.round().toString(), Offset(left - 4, py(y)), right: true);
-    }
-    for (final hr in const [0, 6, 12, 18, 24]) {
-      final x = left + hr / 24.0 * w;
-      canvas.drawLine(Offset(x, top), Offset(x, top + h), grid);
-      _label(canvas, hr.toString().padLeft(2, '0'), Offset(x, top + h + 9 * kLabelScale), center: true, size: 9);
+    for (final hr in const [0, 3, 6, 9, 12, 15, 18, 21, 24]) {
+      final x = p.px(hr.toDouble());
+      canvas.drawLine(Offset(x, p.top), Offset(x, p.bottom), grid);
+      _label(canvas, hr.toString().padLeft(2, '0'), Offset(x, p.bottom + 9 * kLabelScale), center: true, size: 9);
     }
 
-    // tratti continui di fasce con dati
     final runs = <List<int>>[];
     var start = -1;
     for (var i = 0; i < 48; i++) {
@@ -500,23 +698,24 @@ class _AgpPainter extends CustomPainter {
         start = -1;
       }
     }
+    double xc(int i) => p.px((i + 0.5) * 0.5);
 
     void band(int lo, int hi, Color c) {
       for (final r in runs) {
-        final p = Path();
+        final path = Path();
         for (var i = r[0]; i <= r[1]; i++) {
-          final x = xc(i), y = py(a.agp[i][hi]);
+          final x = xc(i), y = p.py(a.agp[i][hi]);
           if (i == r[0]) {
-            p.moveTo(x, y);
+            path.moveTo(x, y);
           } else {
-            p.lineTo(x, y);
+            path.lineTo(x, y);
           }
         }
         for (var i = r[1]; i >= r[0]; i--) {
-          p.lineTo(xc(i), py(a.agp[i][lo]));
+          path.lineTo(xc(i), p.py(a.agp[i][lo]));
         }
-        p.close();
-        canvas.drawPath(p, Paint()..color = c);
+        path.close();
+        canvas.drawPath(path, Paint()..color = c);
       }
     }
 
@@ -525,7 +724,7 @@ class _AgpPainter extends CustomPainter {
     final med = Path();
     for (final r in runs) {
       for (var i = r[0]; i <= r[1]; i++) {
-        final x = xc(i), y = py(a.agp[i][2]);
+        final x = xc(i), y = p.py(a.agp[i][2]);
         if (i == r[0]) {
           med.moveTo(x, y);
         } else {
@@ -545,4 +744,502 @@ class _AgpPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _AgpPainter old) => old.a != a;
+}
+
+class _DayMeanPainter extends CustomPainter {
+  final CgmAnalysis a;
+  _DayMeanPainter(this.a);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final days = a.calDays;
+    if (days.isEmpty) return;
+    var ymax = 260.0;
+    for (final d in days) {
+      if (d.mean + d.sd > ymax) ymax = d.mean + d.sd;
+    }
+    ymax = (ymax / 20).ceil() * 20.0;
+    final p = _Plot(size, -0.5, days.length - 0.5, 40, ymax);
+    if (!p.ok) return;
+    p.band(canvas);
+    p.hLines(canvas, const [70.0, 180.0]);
+    final line = Paint()
+      ..color = _cTrace
+      ..strokeWidth = 1.2;
+    final every = math.max(1, (days.length / 8).ceil());
+    for (var i = 0; i < days.length; i++) {
+      final d = days[i];
+      final x = p.px(i.toDouble());
+      canvas.drawLine(
+          Offset(x, p.py(math.max(40.0, d.mean - d.sd))), Offset(x, p.py(math.min(ymax, d.mean + d.sd))), line);
+      canvas.drawCircle(Offset(x, p.py(d.mean)), 3, Paint()..color = _cTrace);
+      if (i % every == 0) _label(canvas, _dm(d.day), Offset(x, p.bottom + 9 * kLabelScale), center: true, size: 9);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DayMeanPainter old) => old.a != a;
+}
+
+class _DayTirPainter extends CustomPainter {
+  final CgmAnalysis a;
+  _DayTirPainter(this.a);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final days = a.calDays;
+    if (days.isEmpty) return;
+    final p = _Plot(size, -0.5, days.length - 0.5, 0, 100);
+    if (!p.ok) return;
+    final grid = Paint()
+      ..color = _cGrid
+      ..strokeWidth = 0.6;
+    for (final y in const [0.0, 50.0, 100.0]) {
+      canvas.drawLine(Offset(p.left, p.py(y)), Offset(p.right, p.py(y)), grid);
+      _label(canvas, '${y.round()}%', Offset(p.left - 4, p.py(y)), right: true);
+    }
+    final every = math.max(1, (days.length / 8).ceil());
+    final bw = p.w / days.length * 0.7;
+    for (var i = 0; i < days.length; i++) {
+      final d = days[i];
+      final x = p.px(i.toDouble());
+      canvas.drawRect(Rect.fromLTRB(x - bw / 2, p.py(d.tir), x + bw / 2, p.py(0)), Paint()..color = _cIn);
+      canvas.drawRect(Rect.fromLTRB(x - bw / 2, p.py(d.tir + d.tbr), x + bw / 2, p.py(d.tir)), Paint()..color = _cHigh2);
+      if (i % every == 0) _label(canvas, _dm(d.day), Offset(x, p.bottom + 9 * kLabelScale), center: true, size: 9);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DayTirPainter old) => old.a != a;
+}
+
+void _fillRun(Canvas c, List<Offset> pts, double baseY, Paint p) {
+  if (pts.length < 2) return;
+  final path = Path()..moveTo(pts.first.dx, baseY);
+  for (final o in pts) {
+    path.lineTo(o.dx, o.dy);
+  }
+  path.lineTo(pts.last.dx, baseY);
+  path.close();
+  c.drawPath(path, p);
+}
+
+class _CalendarPainter extends CustomPainter {
+  final CgmAnalysis a;
+  _CalendarPainter(this.a);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (a.calDays.isEmpty) return;
+    final rows = _calRows(a);
+    final head = 18 * kLabelScale;
+    final cw = size.width / 7;
+    final first = a.calDays.first.day;
+    final start = first - _weekday(first);
+    var ymax = 200.0;
+    for (final d in a.calDays) {
+      ymax = math.max(ymax, _maxFinite(d.g, 0) + 5);
+    }
+    const names = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+    for (var j = 0; j < 7; j++) {
+      _label(canvas, names[j], Offset(j * cw + cw / 2, head / 2), center: true, size: 9);
+    }
+    final border = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = const Color(0x559FB3C8)
+      ..strokeWidth = 0.5;
+    for (final d in a.calDays) {
+      final k = d.day - start;
+      if (k ~/ 7 >= rows) continue;
+      final x0 = (k % 7) * cw, y0 = head + (k ~/ 7) * _kCalCell;
+      final cell = Rect.fromLTWH(x0, y0, cw, _kCalCell);
+      canvas.drawRect(cell, Paint()..color = const Color(0x1A9FB3C8));
+      canvas.drawRect(cell, border);
+      double py(double g) =>
+          y0 + _kCalCell - 2 - (math.min(math.max(g, 40.0), ymax) - 40) / (ymax - 40) * (_kCalCell - 4);
+      double px(double t) => x0 + t / 1440.0 * cw;
+      final y70 = py(70), y180 = py(180);
+      canvas.drawLine(Offset(x0, y70), Offset(x0 + cw, y70), border);
+      canvas.drawLine(Offset(x0, y180), Offset(x0 + cw, y180), border);
+      final trace = <Offset>[], hiRun = <Offset>[], loRun = <Offset>[];
+      final yellow = Paint()..color = _cHigh1;
+      final red = Paint()..color = const Color(0xBFD9534F);
+      final line = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..color = _cTrace;
+      void flush() {
+        if (trace.length > 1) {
+          final path = Path()..moveTo(trace.first.dx, trace.first.dy);
+          for (final o in trace) {
+            path.lineTo(o.dx, o.dy);
+          }
+          canvas.drawPath(path, line);
+        }
+        _fillRun(canvas, hiRun, y180, yellow);
+        _fillRun(canvas, loRun, y70, red);
+        trace.clear();
+        hiRun.clear();
+        loRun.clear();
+      }
+
+      for (var i = 0; i < d.g.length; i++) {
+        final g = d.g[i];
+        if (!g.isFinite) {
+          flush();
+          continue;
+        }
+        final x = px(d.tm[i]);
+        trace.add(Offset(x, py(g)));
+        hiRun.add(Offset(x, py(math.max(g, 180.0))));
+        loRun.add(Offset(x, py(math.min(g, 70.0))));
+      }
+      flush();
+      _label(canvas, _dm(d.day), Offset(x0 + 3, y0 + 7 * kLabelScale), size: 8, color: _cTrace);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CalendarPainter old) => old.a != a;
+}
+
+class _SpikePainter extends CustomPainter {
+  final CgmAnalysis a;
+  _SpikePainter(this.a);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sp = a.spikes;
+    if (sp.isEmpty) return;
+    var lo = 0.0, hi = 1.0;
+    for (final e in sp) {
+      for (final x in e.trace) {
+        if (!x.isFinite) continue;
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+      }
+    }
+    hi = (hi / 20).ceil() * 20.0;
+    lo = (lo / 20).floor() * 20.0;
+    final p = _Plot(size, -90, 180, lo, hi);
+    if (!p.ok) return;
+    p.hLines(canvas, [for (var y = lo; y <= hi; y += 20) y]);
+    final grid = Paint()
+      ..color = _cGrid
+      ..strokeWidth = 0.6;
+    for (final m in const [-60, 0, 60, 120, 180]) {
+      final x = p.px(m.toDouble());
+      canvas.drawLine(Offset(x, p.top), Offset(x, p.bottom), grid);
+      _label(canvas, '$m', Offset(x, p.bottom + 9 * kLabelScale), center: true, size: 9);
+    }
+    final thin = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..color = const Color(0x473E8EDE);
+    for (final e in sp) {
+      final path = Path();
+      var pen = false;
+      for (var i = 0; i < e.trace.length; i++) {
+        final g = e.trace[i];
+        if (!g.isFinite) {
+          pen = false;
+          continue;
+        }
+        final x = p.px((i - 18) * 5.0), y = p.py(g);
+        if (!pen) {
+          path.moveTo(x, y);
+          pen = true;
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(path, thin);
+    }
+    final heights = [for (final e in sp) e.height]..sort();
+    final halfH = cgmPercentile(heights, 50) / 2;
+    canvas.drawLine(
+        Offset(p.left, p.py(halfH)),
+        Offset(p.right, p.py(halfH)),
+        Paint()
+          ..color = _cRed
+          ..strokeWidth = 0.9);
+    final med = Path();
+    var pen = false;
+    for (var i = 0; i < 55; i++) {
+      final col = <double>[
+        for (final e in sp)
+          if (e.trace[i].isFinite) e.trace[i]
+      ]..sort();
+      if (col.isEmpty) {
+        pen = false;
+        continue;
+      }
+      final x = p.px((i - 18) * 5.0), y = p.py(cgmPercentile(col, 50));
+      if (!pen) {
+        med.moveTo(x, y);
+        pen = true;
+      } else {
+        med.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+      med,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = _cAgpMedian,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpikePainter old) => old.a != a;
+}
+
+class _GriPainter extends CustomPainter {
+  final CgmAnalysis a;
+  _GriPainter(this.a);
+
+  static const _cols = [
+    Color(0x592E9E5B),
+    Color(0x59F2C94C),
+    Color(0x59F2994A),
+    Color(0x59E0562D),
+    Color(0x598B1A1A),
+  ];
+  static const _lineCols = [
+    Color(0xFF2E9E5B),
+    Color(0xFFF2C94C),
+    Color(0xFFF2994A),
+    Color(0xFFE0562D),
+    Color(0xFF8B1A1A),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = _Plot(size, 0, 30, 0, 60, b: 30);
+    if (!p.ok) return;
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(p.left, p.top, p.right, p.bottom));
+    const ks = [20.0, 40.0, 60.0, 80.0, 100.0];
+    double lim(double k, double x) => (k - 3 * x) / 1.6;
+    final xs = [for (var i = 0; i <= 60; i++) i * 0.5];
+    for (var z = 0; z < 5; z++) {
+      final path = Path();
+      for (var i = 0; i < xs.length; i++) {
+        final o = Offset(p.px(xs[i]), p.py(lim(ks[z], xs[i])));
+        if (i == 0) {
+          path.moveTo(o.dx, o.dy);
+        } else {
+          path.lineTo(o.dx, o.dy);
+        }
+      }
+      for (var i = xs.length - 1; i >= 0; i--) {
+        final yb = z == 0 ? 0.0 : lim(ks[z - 1], xs[i]);
+        path.lineTo(p.px(xs[i]), p.py(yb));
+      }
+      path.close();
+      canvas.drawPath(path, Paint()..color = _cols[z]);
+      final ln = Path();
+      for (var i = 0; i < xs.length; i++) {
+        final o = Offset(p.px(xs[i]), p.py(lim(ks[z], xs[i])));
+        if (i == 0) {
+          ln.moveTo(o.dx, o.dy);
+        } else {
+          ln.lineTo(o.dx, o.dy);
+        }
+      }
+      canvas.drawPath(
+        ln,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = _lineCols[z],
+      );
+    }
+    canvas.restore();
+    const zones = [('A', 2.0, 1.5), ('B', 7.5, 4.0), ('C', 12.5, 8.5), ('D', 17.5, 13.5), ('E', 22.0, 19.0)];
+    for (final z in zones) {
+      _label(canvas, z.$1, Offset(p.px(z.$2), p.py(z.$3)), center: true, size: 12);
+    }
+    for (final x in const [0.0, 10.0, 20.0, 30.0]) {
+      _label(canvas, x.round().toString(), Offset(p.px(x), p.bottom + 9 * kLabelScale), center: true, size: 9);
+    }
+    for (final y in const [0.0, 20.0, 40.0, 60.0]) {
+      _label(canvas, y.round().toString(), Offset(p.left - 4, p.py(y)), right: true);
+    }
+    _label(canvas, 'componente ipoglicemica (%)', Offset(p.left + p.w / 2, p.bottom + 24 * kLabelScale),
+        center: true, size: 9);
+    _label(canvas, 'componente iperglicemica (%)', Offset(p.left + 4, p.top + 8 * kLabelScale), size: 9);
+    final ipo = a.v['GRI_ipo'], iper = a.v['GRI_iper'];
+    if (ipo != null && iper != null) {
+      final o = Offset(p.px(math.min(ipo, 30.0)), p.py(math.min(iper, 60.0)));
+      canvas.drawCircle(o, 4.5, Paint()..color = const Color(0xFFFFFFFF));
+      _label(canvas, 'GRI ${cgmFmt(a.v['GRI']!)}', Offset(o.dx + 8, o.dy - 8),
+          color: const Color(0xFFFFFFFF), size: 10);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GriPainter old) => old.a != a;
+}
+
+class _PoincarePainter extends CustomPainter {
+  final CgmAnalysis a;
+  _PoincarePainter(this.a);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final px0 = <double>[], py0 = <double>[];
+    for (var i = 1; i < a.grid.length; i++) {
+      if (a.grid[i].isFinite && a.grid[i - 1].isFinite) {
+        px0.add(a.grid[i - 1]);
+        py0.add(a.grid[i]);
+      }
+    }
+    if (px0.isEmpty || a.poincare.length < 5) return;
+    var lo = 1e9, hi = -1e9;
+    for (var i = 0; i < px0.length; i++) {
+      lo = math.min(lo, math.min(px0[i], py0[i]));
+      hi = math.max(hi, math.max(px0[i], py0[i]));
+    }
+    lo -= 3;
+    hi += 3;
+    final side = math.min(size.width - 40 * kLabelScale - 6, size.height - 30 * kLabelScale);
+    if (side < 40) return;
+    final p = _Plot(Size(40 * kLabelScale + side + 6, side + 6 + 24 * kLabelScale), lo, hi, lo, hi, l: 40, b: 24);
+    final dot = Paint()..color = const Color(0x403E8EDE);
+    for (var i = 0; i < px0.length; i++) {
+      canvas.drawCircle(Offset(p.px(px0[i]), p.py(py0[i])), 1.3, dot);
+    }
+    final grid = Paint()
+      ..color = _cGrid
+      ..strokeWidth = 0.6;
+    canvas.drawLine(Offset(p.px(lo), p.py(lo)), Offset(p.px(hi), p.py(hi)), grid);
+    for (var t = (lo / 50).ceil() * 50.0; t < hi; t += 50) {
+      _label(canvas, t.round().toString(), Offset(p.px(t), p.bottom + 9 * kLabelScale), center: true, size: 9);
+      _label(canvas, t.round().toString(), Offset(p.left - 4, p.py(t)), right: true);
+    }
+    final mx = a.poincare[0], my = a.poincare[1], aa = a.poincare[2], bb = a.poincare[3], th = a.poincare[4];
+    final el = Path();
+    for (var i = 0; i <= 90; i++) {
+      final t = i / 90 * 2 * math.pi;
+      final ex = aa * math.cos(t), ey = bb * math.sin(t);
+      final x = mx + ex * math.cos(th) - ey * math.sin(th);
+      final y = my + ex * math.sin(th) + ey * math.cos(th);
+      final o = Offset(p.px(x), p.py(y));
+      if (i == 0) {
+        el.moveTo(o.dx, o.dy);
+      } else {
+        el.lineTo(o.dx, o.dy);
+      }
+    }
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(p.left, p.top, p.right, p.bottom));
+    canvas.drawPath(
+      el,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..color = _cRed,
+    );
+    canvas.restore();
+    _label(canvas, 'g(t) mg/dL', Offset(p.left + p.w / 2, p.bottom + 22 * kLabelScale), center: true, size: 9);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PoincarePainter old) => old.a != a;
+}
+
+class _MarkovPainter extends CustomPainter {
+  final CgmAnalysis a;
+  _MarkovPainter(this.a);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const names = ['<54', '54-70', '70-180', '180-250', '≥250'];
+    final vis = <int>[];
+    for (var i = 0; i < 5; i++) {
+      var rs = 0.0, cs = 0.0;
+      for (var j = 0; j < 5; j++) {
+        rs += a.markovCounts[i][j];
+        cs += a.markovCounts[j][i];
+      }
+      if (rs > 0 || cs > 0) vis.add(i);
+    }
+    if (vis.isEmpty) return;
+    final left = 52.0 * kLabelScale, top = 6.0, bottom = 34.0 * kLabelScale;
+    final n = vis.length;
+    final cell = math.min((size.width - left - 6) / n, (size.height - top - bottom) / n);
+    if (cell < 10) return;
+    for (var i = 0; i < n; i++) {
+      for (var j = 0; j < n; j++) {
+        final pr = a.markov[vis[i]][vis[j]];
+        final col = Color.lerp(const Color(0x223E8EDE), const Color(0xFF3E8EDE), pr) ?? _cBlue;
+        final r = Rect.fromLTWH(left + j * cell, top + i * cell, cell - 1, cell - 1);
+        canvas.drawRect(r, Paint()..color = col);
+        _label(canvas, cgmFmt(pr, 2), r.center, center: true, size: 10, color: pr > 0.5 ? const Color(0xFFFFFFFF) : _cTrace);
+      }
+      _label(canvas, names[vis[i]], Offset(left - 4, top + i * cell + cell / 2), right: true, size: 9);
+      _label(canvas, names[vis[i]], Offset(left + i * cell + cell / 2, top + n * cell + 9 * kLabelScale),
+          center: true, size: 9);
+    }
+    _label(canvas, 'a destra: fascia successiva; a sinistra: fascia corrente',
+        Offset(left + n * cell / 2, top + n * cell + 24 * kLabelScale),
+        center: true, size: 9);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MarkovPainter old) => old.a != a;
+}
+
+class _TrendPainter extends CustomPainter {
+  final CgmAnalysis a;
+  _TrendPainter(this.a);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = a.trend;
+    if (w.length < 2) return;
+    final specs = <(String, List<double>, Color)>[
+      ('media (mg/dL)', [for (final s in w) s.mean], _cTrace),
+      ('CV (%)', [for (final s in w) s.cv], _cBlue),
+      ('tempo 70-180 (%)', [for (final s in w) s.tir], _cIn),
+      ('tempo sotto 70 (%)', [for (final s in w) s.tbr], _cHigh2),
+    ];
+    final cw = size.width / 2, ch = size.height / 2;
+    final t0 = w.first.end, t1 = w.last.end;
+    for (var k = 0; k < 4; k++) {
+      final sp = specs[k];
+      final ox = (k % 2) * cw, oy = (k ~/ 2) * ch;
+      var lo = sp.$2.reduce(math.min), hi = sp.$2.reduce(math.max);
+      if (hi - lo < 1e-9) {
+        lo -= 1;
+        hi += 1;
+      }
+      final pad = (hi - lo) * 0.15;
+      final vlo = lo, vhi = hi;
+      lo -= pad;
+      hi += pad;
+      final p = _Plot(Size(cw, ch), t0, t1, lo, hi, l: 34, t: 16, b: 18);
+      if (!p.ok) continue;
+      canvas.save();
+      canvas.translate(ox, oy);
+      _label(canvas, sp.$1, Offset(p.left, 6), size: 9);
+      final grid = Paint()
+        ..color = _cGrid
+        ..strokeWidth = 0.6;
+      canvas.drawLine(Offset(p.left, p.bottom), Offset(p.right, p.bottom), grid);
+      _label(canvas, cgmFmt(vhi, 0), Offset(p.left - 4, p.py(vhi)), right: true, size: 9);
+      _label(canvas, cgmFmt(vlo, 0), Offset(p.left - 4, p.py(vlo)), right: true, size: 9);
+      _label(canvas, _my(t0), Offset(p.left, p.bottom + 9 * kLabelScale), size: 9);
+      _label(canvas, _my(t1), Offset(p.right, p.bottom + 9 * kLabelScale), right: true, size: 9);
+      for (var i = 0; i < w.length; i++) {
+        canvas.drawCircle(Offset(p.px(w[i].end), p.py(sp.$2[i])), 3, Paint()..color = sp.$3);
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrendPainter old) => old.a != a;
 }
