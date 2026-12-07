@@ -68,6 +68,8 @@ List<String> _splitLine(String line, String sep) {
 List<String> _lines(String text) {
   var s = text;
   if (s.startsWith('﻿')) s = s.substring(1);
+  // BOM UTF-8 letto come Latin-1 (file Clarity aperti e salvati altrove)
+  if (s.startsWith('ï»¿')) s = s.substring(3);
   return s.split(RegExp(r'\r\n|\n|\r')).where((l) => l.trim().isNotEmpty).toList();
 }
 
@@ -144,8 +146,7 @@ CgmSeries parseCgm(String text) {
   if (first.startsWith('rapporto paziente') || first.startsWith('patient report')) {
     return _parseLibre(lines);
   }
-  if (first.contains(';') &&
-      (first.contains('indice') || first.contains('index')) &&
+  if ((first.contains('indice') || first.contains('index')) &&
       (first.contains('tipo di evento') || first.contains('event type'))) {
     return _parseClarity(lines);
   }
@@ -182,7 +183,9 @@ CgmSeries _parsePlain(List<String> lines) {
 
 CgmSeries _parseClarity(List<String> lines) {
   const k = 'Clarity';
-  final head = _splitLine(lines.first, ';');
+  // separatore ';' (Clarity italiano storico) o ',' (export recenti)
+  final sep = lines.first.split(';').length > lines.first.split(',').length ? ';' : ',';
+  final head = _splitLine(lines.first, sep);
   final cTs = _col(head, ['data e ora', 'timestamp'], k);
   final cTp = _col(head, ['tipo di evento', 'event type'], k);
   final cGl = _col(head, ['valore del glucosio', 'glucose value'], k);
@@ -198,7 +201,7 @@ CgmSeries _parseClarity(List<String> lines) {
   var senzaValore = 0;
   String? dev, sen;
   for (final l in lines.skip(1)) {
-    final r = _splitLine(l, ';');
+    final r = _splitLine(l, sep);
     final tp = _cell(r, cTp).toLowerCase();
     if (cInf >= 0) {
       final inf = _cell(r, cInf);

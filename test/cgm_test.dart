@@ -209,6 +209,20 @@ void main() {
       expect(s.t[0], closeTo(DateTime.utc(2026, 3, 2, 8, 0, 17).millisecondsSinceEpoch / 60000.0, 1e-9));
     });
 
+    test('Clarity con virgola come separatore e indice tra virgolette (export recente)', () {
+      const csv = '"ï»¿""Indice""",Data e ora (AAAA-MM-GGThh:mm:ss),Tipo di evento,Sottotipo di evento,'
+          'Informazioni del paziente,Info dispositivo,ID dispositivo sorgente,Valore del glucosio (mg/dL),Valore insulina (u)\n'
+          '1,,Nome,,Test,,,,\n'
+          '4,,Dispositivo,,,Dexcom ONE,iOS DexcomOne,,\n'
+          '5,,Sensore,,,G6,iOS DexcomOne,,\n'
+          '6,,Avviso,Alto,,,iOS DexcomOne,250,\n'
+          '9,2026-03-02 08:00:36,EGV,,,,iOS DexcomOne,108,\n'
+          '10,2026-03-02 08:05:36,EGV,,,,iOS DexcomOne,110,\n';
+      final s = parseCgm(csv);
+      expect(s.g, [108.0, 110.0]);
+      expect(s.sensor, 'Dexcom ONE (sensore G6)');
+    });
+
     test('Clarity in mmol/L: rifiutato', () {
       const csv = 'Index;Timestamp (YYYY-MM-DDThh:mm:ss);Event Type;Glucose Value (mmol/L)\n'
           '1;2026-03-02T08:00:17;EGV;5,5\n';
