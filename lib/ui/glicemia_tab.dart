@@ -460,6 +460,12 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
         _R('Forma SFE a 60 min', 'Ell60_SFE', '', 2, ref: 'Crenier 2014, 7 sani: 1,83 ± 0,43'),
         _R('Area S a 15 min', 'Ell15_AFE', 'mg²/dL²', 0, ref: 'Montaser 2025, media: 616 (sani Ab negativi), 776 (sani), 4313 (T2D), 6582 (T1D)'),
       ]),
+      section('Asimmetria e variazioni rapide', const [
+        _R('Indice di Porta (quota di discese, lag 5 min)', 'Asim_Porta_%', '%', 1, ref: '50% = simmetria; metodo dell\'HRV, nessun riferimento per il glucosio'),
+        _R('Indice di Guzik (energia nelle salite, lag 5 min)', 'Asim_Guzik_%', '%', 1, ref: '50% = simmetria; metodo dell\'HRV, nessun riferimento per il glucosio'),
+        _R('Variazione rapida in salita (oltre +27 mg/dL in 15 min)', 'TRC_su_%', '% del tempo', 1, ref: 'Christensen 2024, T1D, mediana: 3,9'),
+        _R('Variazione rapida in discesa (oltre −27 mg/dL in 15 min)', 'TRC_giu_%', '% del tempo', 1, ref: 'Christensen 2024, T1D, mediana: 2,8'),
+      ]),
       section('Spike glicemici', const [
         _R('Glicemia media', 'Media', 'mg/dL', 1, ref: '${_levels}106 (100-112)'),
         _R('Spike al giorno', 'Spike_freq_die', '', 1, ref: '${_levels}4,0 (2,9-5,2)'),
@@ -499,6 +505,11 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
           'L\'area a 15 minuti segue Montaser R et al., J Clin Endocrinol Metab 2025, doi 10.1210/clinem/dgae379 (medie di coorte, Dexcom). '
           'Il risultato dipende molto dal lag. Nessuna soglia: nello studio di Crenier SFE era inversamente correlato agli episodi sotto 70 mg/dL '
           'nel diabete di tipo 1, ma più alto nei pazienti che nei sani, e non è un indicatore di rischio per il singolo.');
+      lines.add('Asimmetria: gli indici di Porta e Guzik vengono dalla variabilità cardiaca (Porta et al. 2006; Guzik et al., Biomed Tech 2006); '
+          'per il glucosio non risultano applicazioni né valori di riferimento, quindi sono solo descrittivi. Porta = quota di discese tra le variazioni non nulle, '
+          'Guzik = quota della somma dei quadrati delle distanze dalla bisettrice che cade nelle salite; 50% indica simmetria. '
+          'Variazioni rapide: Christensen et al., J Diabetes Sci Technol 2024;18:795-799, doi 10.1177/19322968241255127, 159 adulti con diabete di tipo 1; '
+          'qui calcolate su finestre sovrapposte della griglia a 5 minuti. Nessuna soglia validata.');
       lines.add('Zone GRI: A 0-20, B 20-40, C 40-60, D 60-80, E 80-100 (Klonoff DC et al., J Diabetes Sci Technol 2023), '
           'ricavate su popolazioni con diabete.');
       lines.add('Spike: massimo locale di almeno 30 mg/dL sopra il minimo dei 90 minuti precedenti (Ginart P, Loesche M, '

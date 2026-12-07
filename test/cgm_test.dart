@@ -118,6 +118,11 @@ void main() {
       expect(v['Ell60_AFE'], closeTo(3183.6926925482117, 1e-6));
       expect(v['Ell60_SFE'], closeTo(3.4956148299399894, 1e-9));
       expect(v['Ell15_AFE'], closeTo(1456.3621663182341, 1e-6));
+      expect(v['Asim_Porta_%'], closeTo(22.204344328238133, 1e-9));
+      expect(v['Asim_Guzik_%'], closeTo(31.809104644288247, 1e-9));
+      expect(v['TRC_su_%'], closeTo(0.7457121551081283, 1e-9));
+      expect(v['TRC_giu_%'], closeTo(1.1682823763360677, 1e-9));
+      expect(v['TRC_%'], closeTo(1.913994531444196, 1e-9));
       expect(v['Poincare_b'], closeTo(8.696171366569613, 1e-9));
       expect(v['Poincare_ecc'], closeTo(0.9975184671744286, 1e-12));
       expect(v['Entropia_Markov'], closeTo(0.2850171460391032, 1e-9));

@@ -851,6 +851,40 @@ CgmAnalysis analyzeCgmWindow(CgmSeries s, double t0, double t1, List<String> not
   final e15 = ellipse(15);
   if (e15.isNotEmpty) v['Ell15_AFE'] = e15[2];
 
+  // Asimmetria del grafico di Poincaré a lag 5 min (Porta, Guzik: metodi dell'HRV, non validati sul glucosio)
+  {
+    final (pa, ca) = _pairs(gi, 1);
+    var nz = 0, down = 0;
+    var sqUp = 0.0, sqAll = 0.0;
+    for (var i = 0; i < pa.length; i++) {
+      final d = ca[i] - pa[i];
+      if (d != 0) nz++;
+      if (d < 0) down++;
+      if (d > 0) sqUp += d * d;
+      sqAll += d * d;
+    }
+    if (nz >= 3) {
+      v['Asim_Porta_%'] = 100.0 * down / nz;
+      v['Asim_Guzik_%'] = 100.0 * sqUp / sqAll;
+    }
+  }
+
+  // Variazioni rapide a 15 minuti oltre ±27 mg/dL (Christensen 2024), su finestre sovrapposte della griglia
+  {
+    final (pt, ct) = _pairs(gi, 15 ~/ kCgmStep);
+    if (pt.length >= 3) {
+      var up = 0, dn = 0;
+      for (var i = 0; i < pt.length; i++) {
+        final d = ct[i] - pt[i];
+        if (d > 27) up++;
+        if (d < -27) dn++;
+      }
+      v['TRC_su_%'] = 100.0 * up / pt.length;
+      v['TRC_giu_%'] = 100.0 * dn / pt.length;
+      v['TRC_%'] = v['TRC_su_%']! + v['TRC_giu_%']!;
+    }
+  }
+
   // Poincaré e catena di Markov
   var poin = const <double>[];
   if (p1.length > 2) {
