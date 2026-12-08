@@ -219,13 +219,17 @@ class EcgSalvato {
 
   /// Esito della ricerca della frequenza di risonanza; non nullo solo per quella registrazione.
   final RisoEsito? riso;
-  const EcgSalvato(this.quando, this.ris, {this.fasico = false, this.riso});
+
+  /// Nome dello schema di biofeedback, se la registrazione e' di una sessione di biofeedback.
+  final String? bio;
+  const EcgSalvato(this.quando, this.ris, {this.fasico = false, this.riso, this.bio});
 
   Map<String, dynamic> toJson() => {
         'quando': quando.toIso8601String(),
         'ris': ris.toJson(),
         'fasico': fasico,
         if (riso != null) 'riso': riso!.toJson(),
+        if (bio != null) 'bio': bio,
       };
 
   factory EcgSalvato.fromJson(Map<String, dynamic> j) => EcgSalvato(
@@ -233,6 +237,7 @@ class EcgSalvato {
         EcgAnalisi.fromJson(j['ris'] as Map<String, dynamic>),
         fasico: (j['fasico'] as bool?) ?? false,
         riso: j['riso'] == null ? null : RisoEsito.fromJson(j['riso'] as Map<String, dynamic>),
+        bio: j['bio'] as String?,
       );
 }
 

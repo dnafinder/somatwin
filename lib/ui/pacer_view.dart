@@ -1,0 +1,113 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
+
+import '../core/biofeedback.dart';
+import '../vibra.dart';
+
+/// Celeste in inspirazione, magenta in espirazione, giallo nelle trattenute.
+const Color kColInspira = Color(0xFF4FC3F7);
+const Color kColEspira = Color(0xFFE040D0);
+const Color kColTrattieni = Color(0xFFFFD54F);
+
+Color colorePerFase(BioFase f) => switch (f) {
+      BioFase.inspira => kColInspira,
+      BioFase.espira => kColEspira,
+      BioFase.trattieniPieno || BioFase.trattieniVuoto => kColTrattieni,
+    };
+
+String testoPerFase(BioFase f) => switch (f) {
+      BioFase.inspira => 'Inspira',
+      BioFase.espira => 'Espira',
+      BioFase.trattieniPieno || BioFase.trattieniVuoto => 'Trattieni',
+    };
+
+/// Cerchio del respiro: si allarga in inspirazione, resta fermo nelle trattenute, si restringe in espirazione.
+/// Vibrazione a ogni cambio di fase. Per cambiare schema in corso, dare una chiave diversa.
+class PacerView extends StatefulWidget {
+  final BioSchema schema;
+  const PacerView({super.key, required this.schema});
+
+  @override
+  State<PacerView> createState() => _PacerViewState();
+}
+
+class _PacerViewState extends State<PacerView> with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  late BioFase _fase;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.schema;
+    _fase = s.fase(0);
+    _c = AnimationController(vsync: this, duration: Duration(milliseconds: (s.cicloS * 1000).round()))..repeat();
+    _c.addListener(_tick);
+    HapticFeedback.mediumImpact();
+    vibra();
+  }
+
+  void _tick() {
+    final f = widget.schema.fase(_c.value * widget.schema.cicloS);
+    if (f != _fase) {
+      _fase = f;
+      HapticFeedback.mediumImpact();
+      vibra();
+      if (mounted) setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.schema;
+    return SizedBox(
+      height: 220,
+      width: double.infinity,
+      child: Stack(alignment: Alignment.center, children: [
+        AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) {
+            final t = _c.value * s.cicloS;
+            return CustomPaint(
+              size: Size.infinite,
+              painter: _PacerPainter(s.livello(t), colorePerFase(s.fase(t))),
+            );
+          },
+        ),
+        Text(testoPerFase(_fase),
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(color: colorePerFase(_fase))),
+      ]),
+    );
+  }
+}
+
+class _PacerPainter extends CustomPainter {
+  final double livello; // 0 vuoto, 1 pieno
+  final Color colore;
+  _PacerPainter(this.livello, this.colore);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final rMax = (size.shortestSide / 2) - 6;
+    final rMin = rMax * 0.35;
+    final r = rMin + (rMax - rMin) * livello;
+    canvas.drawCircle(c, rMax, Paint()
+      ..color = colore.withAlpha(50)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5);
+    canvas.drawCircle(c, r, Paint()..color = colore.withAlpha(70));
+    canvas.drawCircle(c, r, Paint()
+      ..color = colore
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3);
+  }
+
+  @override
+  bool shouldRepaint(_PacerPainter old) => old.livello != livello || old.colore != colore;
+}

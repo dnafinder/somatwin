@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
-import '../vibra.dart';
 
 import '../core/ecg.dart';
 import '../core/ecg_rec.dart';
@@ -15,7 +13,10 @@ import '../core/pacer.dart';
 import '../core/resonance.dart';
 import '../ecg_source.dart';
 import '../storage.dart';
+import '../core/biofeedback.dart';
 import 'confirm.dart';
+import 'pacer_view.dart';
+import 'taco.dart';
 
 enum _Fase { riposo, cerca, collega, registra, fine }
 
@@ -27,7 +28,10 @@ class EcgTab extends StatefulWidget {
 
   /// Chiamato quando una registrazione viene aggiunta all'HRV, perche' la scheda HRV si aggiorni.
   final VoidCallback? onHrvAggiunto;
-  const EcgTab({super.key, required this.subject, this.onHrvAggiunto});
+
+  /// Chiamato dopo il salvataggio o l'eliminazione di una registrazione (la scheda Biofeedback rilegge la risonanza).
+  final VoidCallback? onSalvato;
+  const EcgTab({super.key, required this.subject, this.onHrvAggiunto, this.onSalvato});
 
   @override
   State<EcgTab> createState() => _EcgTabState();
@@ -75,6 +79,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     await _storage.deleteEcg(widget.subject.id, e.quando);
     if (_vista?.quando == e.quando) _vista = null;
     await _carica();
+    widget.onSalvato?.call();
   }
 
   /// Mette la registrazione nell'HRV, come lettura tonica o fasica, con gli intervalli RR dell'ECG.
@@ -139,16 +144,18 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
 
   Widget _bottoneHrv(EcgSalvato e) => e.riso != null
       ? const SizedBox.shrink()
-      : OutlinedButton.icon(
+      : e.bio != null
+          ? const SizedBox.shrink()
+          : OutlinedButton.icon(
           onPressed: () => _comeHrv(e),
           icon: const Icon(Icons.monitor_heart_outlined),
           label: Text(e.fasico ? 'Usa come HRV fasico' : 'Usa come HRV tonico'),
         );
 
-  static String _tipo(EcgSalvato e) => e.riso != null ? 'risonanza' : (e.fasico ? 'fasico' : 'tonico');
+  static String _tipo(EcgSalvato e) => e.riso != null ? 'risonanza' : (e.bio != null ? 'biofeedback ${e.bio}' : (e.fasico ? 'fasico' : 'tonico'));
 
   /// Esito della ricerca della risonanza: candidato, grafico a barre e tabella dei gradini.
-  List<Widget> _risoRisultati(RisoEsito e, TextTheme tt, ColorScheme cs) {
+  List<Widget> _risoRisultati(RisoEsito e, List<double> rrMs, TextTheme tt, ColorScheme cs) {
     String n(double? v, int d) => v == null ? '–' : v.toStringAsFixed(d);
     final w = <Widget>[Text('Frequenza di risonanza', style: tt.titleMedium), const SizedBox(height: 4)];
     final m = e.migliore;
@@ -176,6 +183,14 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     }
     w.addAll([
       const SizedBox(height: 8),
+      Text('Tacogramma', style: tt.titleSmall),
+      TacoView(
+        rrMs: rrMs,
+        marcatori: [for (var k = 0; k < kRisoRitmi.length; k++) k * kRisoGradinoS],
+        etichette: [for (final r in kRisoRitmi) r.toStringAsFixed(1)],
+      ),
+      Text('Le linee verticali sono i gradini, con il ritmo guidato in atti/min. Il tempo si ricostruisce sommando gli intervalli.', style: tt.bodySmall),
+      const SizedBox(height: 12),
       SizedBox(
         height: 190,
         width: double.infinity,
@@ -325,6 +340,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       _storage.addEcg(widget.subject.id, salvato).then((_) async {
         _appenaSalvata = true;
         await _carica();
+        widget.onSalvato?.call();
       }).catchError((Object _) {});
     }
   }
@@ -442,9 +458,9 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     final vista = _vista;
     if (vista != null) {
       return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 32 + MediaQuery.of(context).viewPadding.bottom), children: [
-        Text('Registrazione ${vista.riso != null ? 'di risonanza' : (vista.fasico ? 'fasica' : 'tonica')} del ${_quando(vista.quando)}', style: tt.titleLarge),
+        Text('Registrazione ${vista.riso != null ? 'di risonanza' : (vista.bio != null ? 'di biofeedback (${vista.bio})' : (vista.fasico ? 'fasica' : 'tonica'))} del ${_quando(vista.quando)}', style: tt.titleLarge),
         const SizedBox(height: 12),
-        if (vista.riso != null) ..._risoRisultati(vista.riso!, tt, cs),
+        if (vista.riso != null) ..._risoRisultati(vista.riso!, vista.ris.rrMs, tt, cs),
         ..._risultati(vista.ris, tt, cs, fasico: vista.fasico),
         const SizedBox(height: 16),
         _bottoneHrv(vista),
@@ -569,12 +585,12 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
           if (rec != null) {
             final sat = rec.saturatedShare((kEcgFs * 2).round());
             final attesa = rec.inAttesa;
-            if (_modoRec == _Modo.fasico) children.add(const _Pacer());
+            if (_modoRec == _Modo.fasico) children.add(PacerView(schema: kBioPredefiniti.first));
             if (_modoRec == _Modo.risonanza && !attesa) {
               final g = risoGradinoAl(rec.seconds) ?? (kRisoRitmi.length - 1);
               children.addAll([
                 Text('Gradino ${g + 1} di ${kRisoRitmi.length}: ${kRisoRitmi[g].toStringAsFixed(1)} atti/min', style: tt.titleMedium),
-                _Pacer(key: ValueKey(g), atti: kRisoRitmi[g]),
+                PacerView(key: ValueKey(g), schema: BioSchema.respiro('', kRisoRitmi[g])),
               ]);
             }
             children.addAll([
@@ -640,7 +656,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
                 children.addAll([_bottoneHrv(u), const SizedBox(height: 12)]);
               }
               final ru = _ultima?.riso;
-              if (ru != null) children.addAll(_risoRisultati(ru, tt, cs));
+              if (ru != null) children.addAll(_risoRisultati(ru, ris.rrMs, tt, cs));
               children.addAll(_risultati(ris, tt, cs, fasico: _modoRec == _Modo.fasico));
             }
             children.addAll([
@@ -696,101 +712,6 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
 
     return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 32 + MediaQuery.of(context).viewPadding.bottom), children: children);
   }
-}
-
-/// Cerchio del respiro: si allarga in 5 s (inspira) e si restringe in 5 s (espira),
-/// con una vibrazione a ogni cambio di fase.
-/// Celeste in inspirazione, magenta in espirazione.
-const Color _kInspira = Color(0xFF4FC3F7);
-const Color _kEspira = Color(0xFFE040D0);
-
-class _Pacer extends StatefulWidget {
-  /// Atti al minuto; inspirazione ed espirazione durano meta' ciclo ciascuna.
-  final double atti;
-  const _Pacer({super.key, this.atti = 6});
-
-  @override
-  State<_Pacer> createState() => _PacerState();
-}
-
-class _PacerState extends State<_Pacer> with SingleTickerProviderStateMixin {
-  late final AnimationController _c;
-  bool _in = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _c = AnimationController(vsync: this, duration: Duration(milliseconds: (60000 / widget.atti).round()))..repeat();
-    _c.addListener(_tick);
-    HapticFeedback.mediumImpact();
-    vibra();
-  }
-
-  void _tick() {
-    final m = 30.0 / widget.atti;
-    final i = pacerInspira(_c.value * 2 * m, inS: m, outS: m);
-    if (i != _in) {
-      _in = i;
-      HapticFeedback.mediumImpact();
-      vibra();
-      if (mounted) setState(() {});
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 220,
-      width: double.infinity,
-      child: Stack(alignment: Alignment.center, children: [
-        AnimatedBuilder(
-          animation: _c,
-          builder: (context, _) {
-            final m = 30.0 / widget.atti;
-            final t = _c.value * 2 * m;
-            return CustomPaint(
-              size: Size.infinite,
-              painter: _PacerPainter(pacerLivello(t, inS: m, outS: m), pacerInspira(t, inS: m, outS: m) ? _kInspira : _kEspira),
-            );
-          },
-        ),
-        Text(_in ? 'Inspira' : 'Espira',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(color: _in ? _kInspira : _kEspira)),
-      ]),
-    );
-  }
-}
-
-class _PacerPainter extends CustomPainter {
-  final double livello; // 0 vuoto, 1 pieno
-  final Color colore;
-  _PacerPainter(this.livello, this.colore);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final rMax = (size.shortestSide / 2) - 6;
-    final rMin = rMax * 0.35;
-    final r = rMin + (rMax - rMin) * livello;
-    canvas.drawCircle(c, rMax, Paint()
-      ..color = colore.withAlpha(50)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5);
-    canvas.drawCircle(c, r, Paint()..color = colore.withAlpha(70));
-    canvas.drawCircle(c, r, Paint()
-      ..color = colore
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3);
-  }
-
-  @override
-  bool shouldRepaint(_PacerPainter old) => old.livello != livello || old.colore != colore;
 }
 
 /// Barre per gradino: potenza LF e ampiezza picco-valle, ciascuna rapportata al proprio massimo tra i gradini validi.

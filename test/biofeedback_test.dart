@@ -1,0 +1,61 @@
+import 'package:digital_twin/core/biofeedback.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('schema biofeedback', () {
+    test('respiro semplice a 6 atti/min', () {
+      final s = BioSchema.respiro('x', 6);
+      expect(s.inS, 5);
+      expect(s.outS, 5);
+      expect(s.cicloS, 10);
+      expect(s.atti, 6);
+      expect(s.valido, true);
+    });
+
+    test('fasi con le quattro tappe', () {
+      const s = BioSchema('box', 4, 4, 4, 4);
+      expect(s.fase(0), BioFase.inspira);
+      expect(s.fase(3.9), BioFase.inspira);
+      expect(s.fase(4), BioFase.trattieniPieno);
+      expect(s.fase(8), BioFase.espira);
+      expect(s.fase(12), BioFase.trattieniVuoto);
+      expect(s.fase(16), BioFase.inspira);
+      expect(s.fase(-1), BioFase.trattieniVuoto);
+    });
+
+    test('livello fermo nelle trattenute', () {
+      const s = BioSchema('box', 4, 4, 4, 4);
+      expect(s.livello(0), closeTo(0, 1e-9));
+      expect(s.livello(2), closeTo(0.5, 1e-9));
+      expect(s.livello(4), closeTo(1, 1e-9));
+      expect(s.livello(6), 1);
+      expect(s.livello(10), closeTo(0.5, 1e-9));
+      expect(s.livello(13), 0);
+    });
+
+    test('senza trattenute coincide col vecchio pacer', () {
+      final s = BioSchema.respiro('x', 6);
+      expect(s.livello(2.5), closeTo(0.5, 1e-9));
+      expect(s.livello(7.5), closeTo(0.5, 1e-9));
+      expect(s.fase(5), BioFase.espira);
+    });
+
+    test('validita', () {
+      expect(const BioSchema('', 4, 0, 6, 0).valido, false);
+      expect(const BioSchema('a', 0, 0, 6, 0).valido, false);
+      expect(const BioSchema('a', 4, -1, 6, 0).valido, false);
+      expect(const BioSchema('a', 0.5, 0, 0.5, 0).valido, false);
+      expect(const BioSchema('a', 40, 0, 40, 0).valido, false);
+      expect(const BioSchema('a', 4, 0, 6, 0).valido, true);
+    });
+
+    test('descrizione e salvataggio', () {
+      const s = BioSchema('Relax', 4, 0, 6, 0);
+      expect(s.descrizione, '4-0-6-0 s · 6,0 atti/min');
+      expect(BioSchema.respiro('r', 5.5).descrizione.contains('5,5 atti/min'), true);
+      final b = BioSchema.fromJson(s.toJson());
+      expect(b.nome, 'Relax');
+      expect(b.outS, 6);
+    });
+  });
+}

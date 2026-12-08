@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/absi_table.dart';
+import 'core/biofeedback.dart';
 import 'core/cgm.dart';
 import 'core/ecg.dart';
 import 'core/hrv_history.dart';
@@ -287,6 +288,28 @@ class Storage {
   }
 
   static String _ecgKey(String subjectId) => 'ecg_v1_$subjectId';
+
+  /// Schemi di biofeedback aggiunti dall'utente (validi per tutti i soggetti).
+  Future<List<BioSchema>> loadBioSchemi() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('bio_schemi_v1');
+    if (raw == null) return [];
+    final out = <BioSchema>[];
+    try {
+      for (final j in jsonDecode(raw) as List) {
+        try {
+          final b = BioSchema.fromJson(j as Map<String, dynamic>);
+          if (b.valido) out.add(b);
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  Future<void> saveBioSchemi(List<BioSchema> l) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('bio_schemi_v1', jsonEncode([for (final b in l) b.toJson()]));
+  }
 
   /// Ultima fascia ECG usata (id e nome), per ricollegarla senza cercarla; null se non c'e'.
   Future<({String id, String name})?> loadFascia() async {

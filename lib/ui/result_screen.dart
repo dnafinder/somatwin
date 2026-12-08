@@ -12,6 +12,7 @@ import '../twin/mh_body.dart';
 import '../twin/mh_data.dart';
 import '../twin/mh_view.dart';
 import '../twin/twin_view.dart';
+import 'bio_tab.dart';
 import 'confirm.dart';
 import 'ecg_tab.dart';
 import 'glicemia_tab.dart';
@@ -43,6 +44,7 @@ class _ResultScreenState extends State<ResultScreen> {
   bool _mhFailed = false;
   String? _selected;
   final ValueNotifier<int> _hrvRefresh = ValueNotifier<int>(0);
+  final ValueNotifier<int> _ecgRefresh = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -194,7 +196,7 @@ class _ResultScreenState extends State<ResultScreen> {
   Widget build(BuildContext context) {
     final hasPrev = _prevReport != null;
     return DefaultTabController(
-      length: hasPrev ? 7 : 6,
+      length: hasPrev ? 8 : 7,
       child: Scaffold(
         appBar: AppBar(
           toolbarHeight: kToolbarHeight * kLabelScale,
@@ -219,6 +221,7 @@ class _ResultScreenState extends State<ResultScreen> {
             Tab(height: 46 * kLabelScale, text: 'Glicemia'),
             Tab(height: 46 * kLabelScale, text: 'HRV'),
             Tab(height: 46 * kLabelScale, text: 'ECG'),
+            Tab(height: 46 * kLabelScale, text: 'Biofeedback'),
           ]),
         ),
         body: TabBarView(children: [
@@ -228,7 +231,8 @@ class _ResultScreenState extends State<ResultScreen> {
           if (hasPrev) _compareTab(),
           GlicemiaTab(subject: widget.subject),
           HrvTab(subject: widget.subject, refresh: _hrvRefresh),
-          EcgTab(subject: widget.subject, onHrvAggiunto: () => _hrvRefresh.value++),
+          EcgTab(subject: widget.subject, onHrvAggiunto: () => _hrvRefresh.value++, onSalvato: () => _ecgRefresh.value++),
+          BioTab(subject: widget.subject, refresh: _ecgRefresh),
         ]),
       ),
     );
