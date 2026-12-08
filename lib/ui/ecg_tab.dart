@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
+import '../vibra.dart';
 
 import '../core/ecg.dart';
 import '../core/ecg_rec.dart';
@@ -603,6 +604,7 @@ class _PacerState extends State<_Pacer> with SingleTickerProviderStateMixin {
     _c = AnimationController(vsync: this, duration: const Duration(seconds: 10))..repeat();
     _c.addListener(_tick);
     HapticFeedback.mediumImpact();
+    vibra();
   }
 
   void _tick() {
@@ -610,6 +612,7 @@ class _PacerState extends State<_Pacer> with SingleTickerProviderStateMixin {
     if (i != _in) {
       _in = i;
       HapticFeedback.mediumImpact();
+      vibra();
       if (mounted) setState(() {});
     }
   }
