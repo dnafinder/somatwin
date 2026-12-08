@@ -702,3 +702,101 @@ Map<String, String> hrvValidity(Map<String, double> M) {
   }
   return V;
 }
+
+// ------------------------------------------------------------------ spettrogramma
+
+class HrvSpectrogram {
+  final List<double> f; // Hz, fino a 0,5
+  final List<double> t; // secondi (centro della finestra, dall'inizio del tacogramma ricampionato)
+  final List<List<double>> s; // s[i][j]: frequenza i, finestra j (densità spettrale, ms²/Hz)
+  const HrvSpectrogram(this.f, this.t, this.s);
+}
+
+/// Come scipy.signal.spectrogram(x - media, fs, window='hann', nperseg, noverlap, scaling='density', detrend='constant'), limitato a 0-0,5 Hz.
+HrvSpectrogram hrvSpectrogram(List<double> x, double fs, int nperseg, int noverlap) {
+  final step = nperseg - noverlap;
+  final nseg = (x.length - noverlap) ~/ step;
+  final mu = _mean(x);
+  final w = [for (var i = 0; i < nperseg; i++) 0.5 - 0.5 * math.cos(2 * math.pi * i / nperseg)];
+  var sw = 0.0;
+  for (final v in w) {
+    sw += v * v;
+  }
+  final scale = 1.0 / (fs * sw);
+  final kmax = (0.5 * nperseg / fs).floor();
+  final cs = [for (var i = 0; i < nperseg; i++) math.cos(2 * math.pi * i / nperseg)];
+  final sn = [for (var i = 0; i < nperseg; i++) math.sin(2 * math.pi * i / nperseg)];
+  final nyq = nperseg.isEven ? nperseg ~/ 2 : -1;
+  final f = [for (var k = 0; k <= kmax; k++) k * fs / nperseg];
+  final s = List.generate(kmax + 1, (_) => List<double>.filled(nseg, 0));
+  final t = [for (var j = 0; j < nseg; j++) (nperseg / 2 + j * step) / fs];
+  for (var j = 0; j < nseg; j++) {
+    final seg = [for (var i = 0; i < nperseg; i++) x[j * step + i] - mu];
+    final sm = _mean(seg);
+    final z = [for (var i = 0; i < nperseg; i++) (seg[i] - sm) * w[i]];
+    for (var k = 0; k <= kmax; k++) {
+      var re = 0.0, im = 0.0;
+      for (var i = 0; i < nperseg; i++) {
+        final idx = (k * i) % nperseg;
+        re += z[i] * cs[idx];
+        im -= z[i] * sn[idx];
+      }
+      var v = (re * re + im * im) * scale;
+      if (k != 0 && k != nyq) v *= 2;
+      s[k][j] = v;
+    }
+  }
+  return HrvSpectrogram(f, t, s);
+}
+
+// ------------------------------------------------------------------ densità (KDE gaussiana, banda di Scott come scipy.stats.gaussian_kde)
+
+/// Densità di probabilità stimata nei punti [xs].
+List<double> hrvKde1(List<double> data, List<double> xs) {
+  final n = data.length;
+  final bw = hrvStd(data) * math.pow(n, -0.2);
+  final k = 1.0 / (n * bw * math.sqrt(2 * math.pi));
+  return [
+    for (final x in xs)
+      () {
+        var s = 0.0;
+        for (final d in data) {
+          final z = (x - d) / bw;
+          s += math.exp(-0.5 * z * z);
+        }
+        return s * k;
+      }()
+  ];
+}
+
+/// Densità 2D di (x, y) su una griglia ng×ng tra lo e hi su entrambi gli assi: z[iy][ix].
+List<List<double>> hrvKde2(List<double> x, List<double> y, double lo, double hi, int ng) {
+  final n = x.length;
+  final mx = _mean(x), my = _mean(y);
+  var sxx = 0.0, syy = 0.0, sxy = 0.0;
+  for (var i = 0; i < n; i++) {
+    sxx += (x[i] - mx) * (x[i] - mx);
+    syy += (y[i] - my) * (y[i] - my);
+    sxy += (x[i] - mx) * (y[i] - my);
+  }
+  final f2 = math.pow(n, -2 / 6).toDouble(); // (n^(-1/6))^2
+  final a = sxx / (n - 1) * f2, b = sxy / (n - 1) * f2, d = syy / (n - 1) * f2;
+  final det = a * d - b * b;
+  final norm = 1.0 / (n * 2 * math.pi * math.sqrt(det));
+  final ia = d / det, ib = -b / det, id = a / det;
+  final g = [for (var i = 0; i < ng; i++) lo + (hi - lo) * i / (ng - 1)];
+  return [
+    for (final gy in g)
+      [
+        for (final gx in g)
+          () {
+            var s = 0.0;
+            for (var i = 0; i < n; i++) {
+              final u = gx - x[i], v = gy - y[i];
+              s += math.exp(-0.5 * (ia * u * u + 2 * ib * u * v + id * v * v));
+            }
+            return s * norm;
+          }()
+      ]
+  ];
+}

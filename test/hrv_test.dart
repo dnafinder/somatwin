@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'hrv_gold.dart';
 import 'hrv_gold2.dart';
+import 'hrv_gold3.dart';
 
 /// Valori attesi generati dagli script di riferimento della skill hrv-tonico-fasico (hrv_report.py, hrv_tf.py, hrv_voss.py)
 /// su due serie RR sintetiche e deterministiche (tonico di 345 battiti con 2 artefatti, fasico di 165 battiti a 0,1 Hz).
@@ -166,6 +167,49 @@ void main() {
       expect(r.last.n, 3); // 3, 4, 9 dicembre; la lettura del 2/12 alle 08:00 è fuori (finestra aperta a sinistra)
       _close('media 9/12', r.last.mean, (3.1 + 3.4 + 3.0) / 3);
       expect(hrvRolling([pt(1, 3.0), pt(2, 3.0)], (q) => q.lnRmssd), isEmpty);
+    });
+  });
+
+  group('spettrogramma e densità', () {
+    test('spettrogramma come scipy.signal.spectrogram', () {
+      for (final e in [('ton', kGoldTonRr), ('fas', kGoldFasRr)]) {
+        final r = analyzeHrv(e.$2)!;
+        final nper = ((r.durata / 2 < 60 ? r.durata / 2 : 60) * kHrvFs).toInt();
+        final sp = hrvSpectrogram(r.x, kHrvFs, nper, (nper * 0.9).toInt());
+        final g = kGoldSpecgram[e.$1]!;
+        var sum = 0.0, mx = 0.0;
+        for (final row in sp.s) {
+          for (final v in row) {
+            sum += v;
+            if (v > mx) mx = v;
+          }
+        }
+        expect(nper.toDouble(), g['nper']);
+        expect(sp.f.length.toDouble(), g['nf']);
+        expect(sp.t.length.toDouble(), g['nt']);
+        _close('${e.$1} somma', sum, g['sum']!);
+        _close('${e.$1} max', mx, g['max']!);
+        _close('${e.$1} e00', sp.s[0][0], g['e00']!);
+        _close('${e.$1} e5_3', sp.s[5][3], g['e5_3']!);
+        _close('${e.$1} ultimo', sp.s.last.last, g['elast']!);
+      }
+    });
+    test('KDE come scipy.stats.gaussian_kde', () {
+      final rr = kGoldTonRr;
+      final lo = rr.reduce((a, b) => a < b ? a : b) - 40, hi = rr.reduce((a, b) => a > b ? a : b) + 40;
+      final xs = [for (var i = 0; i < 5; i++) lo + (hi - lo) * i / 4];
+      final k1 = hrvKde1(rr.sublist(0, rr.length - 1), xs);
+      _close('kde1 [0]', k1[0], 2.715525335613749e-07);
+      _close('kde1 [2]', k1[2], 0.014109965280055049);
+      final z = hrvKde2(rr.sublist(0, rr.length - 1), rr.sublist(1), lo, hi, 7);
+      var s = 0.0;
+      for (final row in z) {
+        for (final v in row) {
+          s += v;
+        }
+      }
+      _close('kde2 [3][3]', z[3][3], 0.00021628513631195164);
+      _close('kde2 somma', s, 0.00021632648477594302);
     });
   });
 }
