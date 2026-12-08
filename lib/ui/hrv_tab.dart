@@ -9,6 +9,7 @@ import '../core/hrv_history.dart';
 import '../core/hrv_import.dart';
 import '../core/models.dart';
 import '../storage.dart';
+import 'poincare_plot.dart';
 import 'theme.dart';
 
 const Color _cT = Color(0xFF3E8EDE); // tonico
@@ -118,10 +119,43 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
   HrvReading? _ton, _fas;
   HrvResult? _aT, _aP;
   ({double jaccard, double comune, double unione})? _ovl;
-  final Map<HrvResult, _PoinData?> _pdCache = {};
+  final Map<HrvResult, PoincareData?> _pdCache = {};
   final Map<HrvResult, HrvSpectrogram?> _sgCache = {};
 
-  _PoinData? _pd(HrvResult r) => _pdCache.putIfAbsent(r, () => _buildPoinData(r.rr));
+  PoincareData? _pd(HrvResult r) => _pdCache.putIfAbsent(r, () {
+        final rr = r.rr;
+        if (rr.length < 30) return null;
+        var a = 1e9, b = -1e9;
+        for (final v in rr) {
+          a = math.min(a, v);
+          b = math.max(b, v);
+        }
+        return buildPoincareData(rr.sublist(0, rr.length - 1), rr.sublist(1), a - 40, b + 40);
+      });
+
+  CustomPainter _poinPainter(HrvResult r, Color c, Color dot, bool withEllipse) {
+    var a = 1e9, b = -1e9;
+    for (final v in r.rr) {
+      a = math.min(a, v);
+      b = math.max(b, v);
+    }
+    PoincareEllipse? el;
+    if (withEllipse) {
+      final sd1 = r.m['SD1']!, sd2 = r.m['SD2']!;
+      el = PoincareEllipse(r.m['RR_medio']!, r.m['RR_medio']!, sd2, sd1, math.pi / 4, 'SD2', 'SD1',
+          'SD2 = ${hrvFx(sd2, 1)} ms', 'SD1 = ${hrvFx(sd1, 1)} ms');
+    }
+    return PoincarePainter(
+      x: r.rr.sublist(0, r.rr.length - 1),
+      y: r.rr.sublist(1),
+      data: _pd(r),
+      ellipse: el,
+      dot: dot,
+      lo: a - 40,
+      hi: b + 40,
+      axisLabel: 'RR(n) ms',
+    );
+  }
 
   HrvSpectrogram? _sg(HrvResult r) => _sgCache.putIfAbsent(r, () {
         if (r.durata < 90) return null;
@@ -630,7 +664,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
               ? 'RR(n) contro RR(n+1) con densità (blu) e distribuzioni marginali; ellisse a 1 SD sull\'RR medio, assi SD2 (arancione) e SD1 (magenta); area S = π·SD1·SD2'
               : 'RR(n) contro RR(n+1) con densità (blu) e distribuzioni marginali',
           350,
-          _PoincareFullPainter(r.rr, _pd(r), tonic ? _cT : _cP, tonic ? _cTd : _cPd, ok('SD2') ? r : null),
+          _poinPainter(r, tonic ? _cT : _cP, tonic ? _cTd : _cPd, ok('SD2')),
           tt),
     ])));
 
@@ -1270,222 +1304,6 @@ class _PoincarePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PoincarePainter old) => old.series != series;
-}
-
-class _PoinData {
-  final double lo, hi, zmax;
-  final List<List<double>> z;
-  final List<double> kx, ky, hx, hy;
-  final double xmin, xmax, ymin, ymax;
-  const _PoinData(this.lo, this.hi, this.zmax, this.z, this.kx, this.ky, this.hx, this.hy, this.xmin, this.xmax, this.ymin, this.ymax);
-}
-
-_PoinData? _buildPoinData(List<double> rr) {
-  if (rr.length < 30) return null;
-  var a = 1e9, b = -1e9;
-  for (final v in rr) {
-    a = math.min(a, v);
-    b = math.max(b, v);
-  }
-  final lo = a - 40, hi = b + 40;
-  final x = rr.sublist(0, rr.length - 1), y = rr.sublist(1);
-  final stride = math.max(1, (x.length / 1500).ceil());
-  final xs = <double>[], ys = <double>[];
-  for (var i = 0; i < x.length; i += stride) {
-    xs.add(x[i]);
-    ys.add(y[i]);
-  }
-  final z = hrvKde2(xs, ys, lo, hi, 40);
-  var zmax = 0.0;
-  for (final row in z) {
-    for (final v in row) {
-      zmax = math.max(zmax, v);
-    }
-  }
-  final g = [for (var i = 0; i < 100; i++) lo + (hi - lo) * i / 99];
-  List<double> hist(List<double> d, double mn, double mx) {
-    final c = List<double>.filled(18, 0);
-    final w = (mx - mn) / 18;
-    for (final v in d) {
-      var i = ((v - mn) / w).floor();
-      if (i >= 18) i = 17;
-      if (i < 0) i = 0;
-      c[i]++;
-    }
-    return [for (final v in c) v / (d.length * w)];
-  }
-
-  var xmn = 1e9, xmx = -1e9, ymn = 1e9, ymx = -1e9;
-  for (final v in x) {
-    xmn = math.min(xmn, v);
-    xmx = math.max(xmx, v);
-  }
-  for (final v in y) {
-    ymn = math.min(ymn, v);
-    ymx = math.max(ymx, v);
-  }
-  return _PoinData(lo, hi, zmax, z, hrvKde1(xs, g), hrvKde1(ys, g), hist(x, xmn, xmx), hist(y, ymn, ymx), xmn, xmx, ymn, ymx);
-}
-
-class _PoincareFullPainter extends CustomPainter {
-  final List<double> rr;
-  final _PoinData? d;
-  final Color color, dot;
-  final HrvResult? ellipse;
-  _PoincareFullPainter(this.rr, this.d, this.color, this.dot, this.ellipse);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final dd = d;
-    if (rr.length < 3) return;
-    var lo = 1e9, hi = -1e9;
-    for (final v in rr) {
-      lo = math.min(lo, v);
-      hi = math.max(hi, v);
-    }
-    lo = dd?.lo ?? lo - 40;
-    hi = dd?.hi ?? hi + 40;
-    const mg = 34.0;
-    final ml = 44 * kLabelScale;
-    final side = math.min(size.width - ml - 8 - mg, size.height - 6 - mg - 24 * kLabelScale);
-    if (side < 60) return;
-    final p = _HP(Size(ml + side + 8 + mg, 6 + mg + side + 24 * kLabelScale), lo, hi, lo, hi, l: 44, b: 24, t: 6 + mg, r: 8 + mg);
-    final ticks = _ticks(lo, hi, 5);
-    _grid(canvas, p, ticks, ticks);
-    canvas.save();
-    canvas.clipRect(Rect.fromLTRB(p.left, p.top, p.right, p.bottom));
-    if (dd != null && dd.zmax > 0) {
-      final ng = dd.z.length;
-      final cs = (hi - lo) / (ng - 1);
-      for (var iy = 0; iy < ng; iy++) {
-        final gy = lo + cs * iy;
-        for (var ix = 0; ix < ng; ix++) {
-          final lv = (dd.z[iy][ix] / dd.zmax * 8).floor().clamp(0, 8).toInt();
-          if (lv == 0) continue;
-          final gx = lo + cs * ix;
-          canvas.drawRect(
-            Rect.fromLTRB(p.px(gx - cs / 2), p.py(gy + cs / 2), p.px(gx + cs / 2) + 0.6, p.py(gy - cs / 2) + 0.6),
-            Paint()..color = Color.fromARGB(25 + lv * 20, 33, 113, 181),
-          );
-        }
-      }
-    }
-    final idl = Paint()
-      ..color = _cLine
-      ..strokeWidth = 0.8;
-    final diag = math.sqrt(2) * (p.right - p.left);
-    for (var t = 0.0; t < diag; t += 10) {
-      final a = t / math.sqrt(2), b = math.min(t + 5, diag) / math.sqrt(2);
-      canvas.drawLine(Offset(p.left + a, p.bottom - a), Offset(p.left + b, p.bottom - b), idl);
-    }
-    final dp = Paint()..color = dot;
-    for (var i = 1; i < rr.length; i++) {
-      canvas.drawCircle(Offset(p.px(rr[i - 1]), p.py(rr[i])), 2.0, dp);
-    }
-    final e = ellipse;
-    if (e != null) {
-      final c = e.m['RR_medio']!, sd1 = e.m['SD1']!, sd2 = e.m['SD2']!;
-      final k = math.sqrt(0.5);
-      final path = Path();
-      for (var i = 0; i <= 90; i++) {
-        final t = i / 90 * 2 * math.pi;
-        final u = sd2 * math.cos(t), v = sd1 * math.sin(t);
-        final o = Offset(p.px(c + (u - v) * k), p.py(c + (u + v) * k));
-        if (i == 0) {
-          path.moveTo(o.dx, o.dy);
-        } else {
-          path.lineTo(o.dx, o.dy);
-        }
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..color = const Color(0xFF1F3A5F),
-      );
-      Paint ax(Color c) => Paint()
-        ..color = c
-        ..strokeWidth = 3.4
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(Offset(p.px(c - sd2 * k), p.py(c - sd2 * k)), Offset(p.px(c + sd2 * k), p.py(c + sd2 * k)), ax(const Color(0xFFE67E22)));
-      canvas.drawLine(Offset(p.px(c + sd1 * k), p.py(c - sd1 * k)), Offset(p.px(c - sd1 * k), p.py(c + sd1 * k)), ax(const Color(0xFFC2185B)));
-    }
-    canvas.restore();
-    if (e != null) {
-      final sd1 = e.m['SD1']!, sd2 = e.m['SD2']!;
-      canvas.drawRect(Rect.fromLTWH(p.left + 6, p.top + 6, 8, 8), Paint()..color = const Color(0xFFE67E22));
-      _hl(canvas, 'SD2 = ${hrvFx(sd2, 1)} ms', Offset(p.left + 18, p.top + 10));
-      canvas.drawRect(Rect.fromLTWH(p.left + 6, p.top + 6 + 14 * kLabelScale, 8, 8), Paint()..color = const Color(0xFFC2185B));
-      _hl(canvas, 'SD1 = ${hrvFx(sd1, 1)} ms', Offset(p.left + 18, p.top + 10 + 14 * kLabelScale));
-    }
-    // marginali: istogramma (densità) e KDE
-    if (dd != null) {
-      const blue = Color(0xFF2B7BBA);
-      final bar = Paint()..color = const Color(0x592B7BBA);
-      final line = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..color = blue;
-      var sx = 0.0, sy = 0.0;
-      for (final v in dd.hx) {
-        sx = math.max(sx, v);
-      }
-      for (final v in dd.kx) {
-        sx = math.max(sx, v);
-      }
-      for (final v in dd.hy) {
-        sy = math.max(sy, v);
-      }
-      for (final v in dd.ky) {
-        sy = math.max(sy, v);
-      }
-      final mh = mg - 4;
-      if (sx > 0) {
-        final w = (dd.xmax - dd.xmin) / 18;
-        for (var i = 0; i < 18; i++) {
-          final h = dd.hx[i] / sx * mh;
-          canvas.drawRect(Rect.fromLTRB(p.px(dd.xmin + i * w) + 0.5, p.top - 2 - h, p.px(dd.xmin + (i + 1) * w) - 0.5, p.top - 2), bar);
-        }
-        final path = Path();
-        for (var i = 0; i < dd.kx.length; i++) {
-          final o = Offset(p.px(lo + (hi - lo) * i / (dd.kx.length - 1)), p.top - 2 - dd.kx[i] / sx * mh);
-          if (i == 0) {
-            path.moveTo(o.dx, o.dy);
-          } else {
-            path.lineTo(o.dx, o.dy);
-          }
-        }
-        canvas.drawPath(path, line);
-      }
-      if (sy > 0) {
-        final w = (dd.ymax - dd.ymin) / 18;
-        for (var i = 0; i < 18; i++) {
-          final h = dd.hy[i] / sy * mh;
-          canvas.drawRect(Rect.fromLTRB(p.right + 2, p.py(dd.ymin + (i + 1) * w) + 0.5, p.right + 2 + h, p.py(dd.ymin + i * w) - 0.5), bar);
-        }
-        final path = Path();
-        for (var i = 0; i < dd.ky.length; i++) {
-          final o = Offset(p.right + 2 + dd.ky[i] / sy * mh, p.py(lo + (hi - lo) * i / (dd.ky.length - 1)));
-          if (i == 0) {
-            path.moveTo(o.dx, o.dy);
-          } else {
-            path.lineTo(o.dx, o.dy);
-          }
-        }
-        canvas.drawPath(path, line);
-      }
-    }
-    _hl(canvas, 'RR(n) ms', Offset(p.left + p.w / 2, p.bottom + 22 * kLabelScale), center: true);
-    canvas.save();
-    canvas.translate(8 * kLabelScale, p.top + p.h / 2);
-    canvas.rotate(-math.pi / 2);
-    _hl(canvas, 'RR(n+1) ms', Offset.zero, center: true);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _PoincareFullPainter old) => old.rr != rr || old.d != d || old.ellipse != ellipse;
 }
 
 class _RainPainter extends CustomPainter {

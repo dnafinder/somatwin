@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../core/cgm.dart';
 import '../core/models.dart';
 import '../storage.dart';
+import 'poincare_plot.dart';
 import 'theme.dart';
 
 const Color _cLow2 = Color(0xFF1565C0); // sotto 54
@@ -198,8 +199,8 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
                 _GriPainter(a),
                 tt),
           if (a.poincare.isNotEmpty)
-            _chartCard('Grafico di Poincaré', 'Coppie g(t) e g(t+5 min); in rosso l\'ellisse e l\'asse maggiore a, in arancione l\'asse minore b', 280,
-                _PoincarePainter(a), tt),
+            _chartCard('Grafico di Poincaré', 'Coppie g(t) e g(t+5 min) con densità e distribuzioni marginali; ellisse e asse maggiore a in rosso, asse minore b in arancione', 350,
+                _poincarePainter(a), tt),
           if (a.markov.isNotEmpty)
             _chartCard('Transizioni tra fasce (Markov)',
                 'Probabilità di passare dalla fascia di una lettura a quella della successiva', 230, _MarkovPainter(a), tt),
@@ -1128,82 +1129,35 @@ class _GriPainter extends CustomPainter {
   bool shouldRepaint(covariant _GriPainter old) => old.a != a;
 }
 
-class _PoincarePainter extends CustomPainter {
-  final CgmAnalysis a;
-  _PoincarePainter(this.a);
+final Expando<PoincareData> _cgmPoin = Expando<PoincareData>();
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final px0 = <double>[], py0 = <double>[];
-    for (var i = 1; i < a.grid.length; i++) {
-      if (a.grid[i].isFinite && a.grid[i - 1].isFinite) {
-        px0.add(a.grid[i - 1]);
-        py0.add(a.grid[i]);
-      }
+CustomPainter _poincarePainter(CgmAnalysis a) {
+  final x = <double>[], y = <double>[];
+  for (var i = 1; i < a.grid.length; i++) {
+    if (a.grid[i].isFinite && a.grid[i - 1].isFinite) {
+      x.add(a.grid[i - 1]);
+      y.add(a.grid[i]);
     }
-    if (px0.isEmpty || a.poincare.length < 5) return;
-    var lo = 1e9, hi = -1e9;
-    for (var i = 0; i < px0.length; i++) {
-      lo = math.min(lo, math.min(px0[i], py0[i]));
-      hi = math.max(hi, math.max(px0[i], py0[i]));
-    }
-    lo -= 3;
-    hi += 3;
-    final side = math.min(size.width - 40 * kLabelScale - 6, size.height - 30 * kLabelScale);
-    if (side < 40) return;
-    final p = _Plot(Size(40 * kLabelScale + side + 6, side + 6 + 24 * kLabelScale), lo, hi, lo, hi, l: 40, b: 24);
-    final dot = Paint()..color = const Color(0x403E8EDE);
-    for (var i = 0; i < px0.length; i++) {
-      canvas.drawCircle(Offset(p.px(px0[i]), p.py(py0[i])), 1.3, dot);
-    }
-    final grid = Paint()
-      ..color = _cGrid
-      ..strokeWidth = 0.6;
-    canvas.drawLine(Offset(p.px(lo), p.py(lo)), Offset(p.px(hi), p.py(hi)), grid);
-    for (var t = (lo / 50).ceil() * 50.0; t < hi; t += 50) {
-      _label(canvas, t.round().toString(), Offset(p.px(t), p.bottom + 9 * kLabelScale), center: true, size: 9);
-      _label(canvas, t.round().toString(), Offset(p.left - 4, p.py(t)), right: true);
-    }
-    final mx = a.poincare[0], my = a.poincare[1], aa = a.poincare[2], bb = a.poincare[3], th = a.poincare[4];
-    final el = Path();
-    for (var i = 0; i <= 90; i++) {
-      final t = i / 90 * 2 * math.pi;
-      final ex = aa * math.cos(t), ey = bb * math.sin(t);
-      final x = mx + ex * math.cos(th) - ey * math.sin(th);
-      final y = my + ex * math.sin(th) + ey * math.cos(th);
-      final o = Offset(p.px(x), p.py(y));
-      if (i == 0) {
-        el.moveTo(o.dx, o.dy);
-      } else {
-        el.lineTo(o.dx, o.dy);
-      }
-    }
-    canvas.save();
-    canvas.clipRect(Rect.fromLTRB(p.left, p.top, p.right, p.bottom));
-    canvas.drawPath(
-      el,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..color = _cRed,
-    );
-    final ax = Paint()
-      ..strokeWidth = 1.2
-      ..color = _cRed;
-    final bx = Paint()
-      ..strokeWidth = 1.2
-      ..color = const Color(0xFFE08A00);
-    final ca = math.cos(th), sa = math.sin(th);
-    canvas.drawLine(Offset(p.px(mx - aa * ca), p.py(my - aa * sa)), Offset(p.px(mx + aa * ca), p.py(my + aa * sa)), ax);
-    canvas.drawLine(Offset(p.px(mx + bb * sa), p.py(my - bb * ca)), Offset(p.px(mx - bb * sa), p.py(my + bb * ca)), bx);
-    canvas.restore();
-    _label(canvas, 'a', Offset(p.px(mx + aa * ca) + 6, p.py(my + aa * sa) - 8), center: true, size: 10);
-    _label(canvas, 'b', Offset(p.px(mx - bb * sa) + 8, p.py(my + bb * ca)), center: true, size: 10);
-    _label(canvas, 'g(t) mg/dL', Offset(p.left + p.w / 2, p.bottom + 22 * kLabelScale), center: true, size: 9);
   }
-
-  @override
-  bool shouldRepaint(covariant _PoincarePainter old) => old.a != a;
+  var lo = 1e9, hi = -1e9;
+  for (var i = 0; i < x.length; i++) {
+    lo = math.min(lo, math.min(x[i], y[i]));
+    hi = math.max(hi, math.max(x[i], y[i]));
+  }
+  lo -= 3;
+  hi += 3;
+  var d = _cgmPoin[a];
+  if (d == null && x.length >= 30) {
+    d = buildPoincareData(x, y, lo, hi);
+    if (d != null) _cgmPoin[a] = d;
+  }
+  PoincareEllipse? el;
+  if (a.poincare.length >= 5) {
+    final pa = a.v['Poincare_a'], pb = a.v['Poincare_b'];
+    el = PoincareEllipse(a.poincare[0], a.poincare[1], a.poincare[2], a.poincare[3], a.poincare[4], 'a', 'b',
+        pa == null ? 'a' : 'a = ${cgmFmt(pa)} mg/dL', pb == null ? 'b' : 'b = ${cgmFmt(pb)} mg/dL');
+  }
+  return PoincarePainter(x: x, y: y, data: d, ellipse: el, dot: const Color(0x663E8EDE), lo: lo, hi: hi, axisLabel: 'g(t) mg/dL', dotRadius: 1.5);
 }
 
 class _MarkovPainter extends CustomPainter {
