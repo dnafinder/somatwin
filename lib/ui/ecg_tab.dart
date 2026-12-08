@@ -587,6 +587,10 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
 
 /// Cerchio del respiro: si allarga in 5 s (inspira) e si restringe in 5 s (espira),
 /// con una vibrazione a ogni cambio di fase.
+/// Celeste in inspirazione, magenta in espirazione.
+const Color _kInspira = Color(0xFF4FC3F7);
+const Color _kEspira = Color(0xFFE040D0);
+
 class _Pacer extends StatefulWidget {
   const _Pacer();
 
@@ -625,19 +629,22 @@ class _PacerState extends State<_Pacer> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return SizedBox(
       height: 220,
       width: double.infinity,
       child: Stack(alignment: Alignment.center, children: [
         AnimatedBuilder(
           animation: _c,
-          builder: (context, _) => CustomPaint(
-            size: Size.infinite,
-            painter: _PacerPainter(pacerLivello(_c.value * (kPacerInS + kPacerOutS)), cs.primary),
-          ),
+          builder: (context, _) {
+            final t = _c.value * (kPacerInS + kPacerOutS);
+            return CustomPaint(
+              size: Size.infinite,
+              painter: _PacerPainter(pacerLivello(t), pacerInspira(t) ? _kInspira : _kEspira),
+            );
+          },
         ),
-        Text(_in ? 'Inspira' : 'Espira', style: Theme.of(context).textTheme.titleLarge),
+        Text(_in ? 'Inspira' : 'Espira',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(color: _in ? _kInspira : _kEspira)),
       ]),
     );
   }
