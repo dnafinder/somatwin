@@ -108,7 +108,10 @@ const List<_M> _meta = [
 /// I dati restano sul dispositivo e sono legati al soggetto.
 class HrvTab extends StatefulWidget {
   final Subject subject;
-  const HrvTab({super.key, required this.subject});
+
+  /// Cambia quando un'altra scheda aggiunge una lettura all'HRV.
+  final Listenable? refresh;
+  const HrvTab({super.key, required this.subject, this.refresh});
 
   @override
   State<HrvTab> createState() => _HrvTabState();
@@ -174,7 +177,14 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
   @override
   void initState() {
     super.initState();
+    widget.refresh?.addListener(_load);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.refresh?.removeListener(_load);
+    super.dispose();
   }
 
   List<HrvPair> _pairs = const [];

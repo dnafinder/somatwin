@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:digital_twin/core/ecg.dart';
+import 'package:digital_twin/core/ecg_ref.dart';
 
 /// ECG sintetico a 130 Hz: onde gaussiane, ritmo di 60 bpm con modulazione
 /// respiratoria a 0,25 Hz (15 atti/min) su RR e su ampiezza di R.
@@ -45,6 +46,36 @@ List<int> sintetico({double secondi = 120, bool invertito = false, bool ectopico
 }
 
 void main() {
+  group('soglie del consenso', () {
+    test('PR', () {
+      expect(ecgRifPr(160)!.fuori, false);
+      expect(ecgRifPr(200)!.fuori, false);
+      expect(ecgRifPr(201)!.fuori, true);
+      expect(ecgRifPr(399)!.avviso!.contains('PR lungo'), true);
+      expect(ecgRifPr(400)!.avviso!.contains('valutato'), true);
+      expect(ecgRifPr(119)!.fuori, true);
+      expect(ecgRifPr(null) == null, true);
+    });
+    test('QRS', () {
+      expect(ecgRifQrs(139)!.fuori, false);
+      expect(ecgRifQrs(140)!.fuori, true);
+    });
+    test('QTc per sesso', () {
+      expect(ecgRifQtcB(469, maschio: true)!.fuori, false);
+      expect(ecgRifQtcB(470, maschio: true)!.fuori, true);
+      expect(ecgRifQtcB(475, maschio: false)!.fuori, false);
+      expect(ecgRifQtcB(480, maschio: false)!.fuori, true);
+      expect(ecgRifQtcB(319, maschio: true)!.avviso!.contains('corto'), true);
+      expect(ecgRifQtcB(double.nan, maschio: true) == null, true);
+    });
+    test('punto J', () {
+      expect(ecgRifJ(-50)!.fuori, false);
+      expect(ecgRifJ(-51)!.fuori, true);
+      expect(ecgRifJ(99)!.fuori, false);
+      expect(ecgRifJ(100)!.fuori, true);
+    });
+  });
+
   group('analisi ECG', () {
     final a = ecgAnalizza(sintetico())!;
 
@@ -88,6 +119,8 @@ void main() {
       expect(a.tPositive != null && a.tPositive! > 90, true);
       expect(a.pnn20 >= a.pnn50 && a.pnn20 <= 100, true);
       expect(a.atipici, 0);
+      expect(a.rrMs.length, a.battiti - 1);
+      expect(a.rrMs.every((v) => v > 800 && v < 1250), true);
       expect(a.formaScartati >= 0 && a.formaScartati < 10, true);
     });
 

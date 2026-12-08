@@ -58,6 +58,7 @@ class EcgAnalisi {
   final int rrScartati; // intervalli RR non usati (fuori campo o artefatti)
   final int atipici; // intervalli classificati come artefatto (Lipponen-Tarvainen)
   final int formaScartati; // battiti esclusi dal battito medio per forma
+  final List<double> rrMs; // intervalli RR di tutti i battiti rilevati, in ordine (ms)
   final List<String> avvisi;
 
   const EcgAnalisi({
@@ -99,6 +100,7 @@ class EcgAnalisi {
     required this.rrScartati,
     required this.atipici,
     required this.formaScartati,
+    required this.rrMs,
     required this.avvisi,
   });
 
@@ -154,6 +156,7 @@ class EcgAnalisi {
       'rrScartati': rrScartati,
       'atipici': atipici,
       'formaScartati': formaScartati,
+      'rrMs': [for (final v in rrMs) (v * 10).round() / 10],
       'avvisi': avvisi,
     };
   }
@@ -199,6 +202,7 @@ class EcgAnalisi {
         rrScartati: (j['rrScartati'] as num).toInt(),
         atipici: (j['atipici'] as num).toInt(),
         formaScartati: (j['formaScartati'] as num).toInt(),
+        rrMs: [for (final v in (j['rrMs'] as List? ?? const [])) (v as num).toDouble()],
         avvisi: [for (final v in j['avvisi'] as List) v as String],
       );
 }
@@ -828,6 +832,7 @@ EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5}) {
     rrScartati: rr.length - rrOk.length,
     atipici: atipici,
     formaScartati: segs.length - keep.length,
+    rrMs: rr,
     avvisi: avvisi,
   );
 }

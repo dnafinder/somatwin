@@ -42,6 +42,7 @@ class _ResultScreenState extends State<ResultScreen> {
   MhBody? _mhPrev;
   bool _mhFailed = false;
   String? _selected;
+  final ValueNotifier<int> _hrvRefresh = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -225,8 +226,8 @@ class _ResultScreenState extends State<ResultScreen> {
           _commentTab(),
           if (hasPrev) _compareTab(),
           GlicemiaTab(subject: widget.subject),
-          HrvTab(subject: widget.subject),
-          EcgTab(subject: widget.subject),
+          HrvTab(subject: widget.subject, refresh: _hrvRefresh),
+          EcgTab(subject: widget.subject, onHrvAggiunto: () => _hrvRefresh.value++),
         ]),
       ),
     );

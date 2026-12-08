@@ -1,9 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../core/ecg.dart';
 import '../core/ecg_rec.dart';
+import '../core/ecg_ref.dart';
+import '../core/hrv_history.dart';
+import '../core/hrv_import.dart';
+import '../core/models.dart';
 import '../ecg_source.dart';
 import '../storage.dart';
 import 'confirm.dart';
@@ -13,7 +18,10 @@ enum _Fase { riposo, cerca, collega, registra, fine }
 /// Registra 3 minuti di ECG dalla fascia Polar H10 e ne mostra l'analisi.
 class EcgTab extends StatefulWidget {
   final Subject subject;
-  const EcgTab({super.key, required this.subject});
+
+  /// Chiamato quando una registrazione viene aggiunta all'HRV, perche' la scheda HRV si aggiorni.
+  final VoidCallback? onHrvAggiunto;
+  const EcgTab({super.key, required this.subject, this.onHrvAggiunto});
 
   @override
   State<EcgTab> createState() => _EcgTabState();
@@ -32,6 +40,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   List<EcgSalvato> _salvate = [];
   EcgSalvato? _vista;
   bool _appenaSalvata = false;
+  EcgSalvato? _ultima;
 
   @override
   bool get wantKeepAlive => true;
@@ -53,6 +62,43 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     if (_vista?.quando == e.quando) _vista = null;
     await _carica();
   }
+
+  /// Mette la registrazione nell'HRV come lettura tonica, con gli intervalli RR dell'ECG.
+  Future<void> _comeHrv(EcgSalvato e) async {
+    void dillo(String m) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    }
+
+    final rr = e.ris.rrMs;
+    if (rr.length < 20) {
+      dillo('Questa registrazione non ha gli intervalli RR salvati: rifai la registrazione.');
+      return;
+    }
+    final lettura = HrvReading('ECG Polar ${_quando(e.quando)}', e.quando, rr);
+    final sid = widget.subject.id;
+    final pairs = await _storage.loadHrvPairs(sid);
+    if (pairs.any((p) => p.ton?.start == e.quando)) {
+      dillo('È già nell\'HRV di ${widget.subject.fullName}.');
+      return;
+    }
+    await _storage.saveHrvPairs(sid, hrvMergePairs(pairs, [HrvPair(lettura, null)]));
+    final pt = hrvQuickPoint(lettura);
+    if (pt != null) {
+      final hist = await _storage.loadHrvHistory(sid);
+      await _storage.saveHrvHistory(sid, hrvMergePoints(hist, [pt]));
+    }
+    widget.onHrvAggiunto?.call();
+    final d = lettura.durataS;
+    dillo(d < 300
+        ? 'Aggiunta all\'HRV come tonico, ma dura ${d.round()} s: le misure che chiedono 5 minuti non saranno valide.'
+        : 'Aggiunta all\'HRV come lettura tonica di ${widget.subject.fullName}.');
+  }
+
+  Widget _bottoneHrv(EcgSalvato e) => OutlinedButton.icon(
+        onPressed: () => _comeHrv(e),
+        icon: const Icon(Icons.monitor_heart_outlined),
+        label: const Text('Usa come HRV tonico'),
+      );
 
   static String _quando(DateTime d) {
     String z(int v) => v.toString().padLeft(2, '0');
@@ -100,8 +146,9 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   void _avvia(EcgDev d) {
     _scan?.cancel();
     _id = d.id;
-    _rec = EcgRec((kEcgSecondi * kEcgFs).round());
+    _rec = EcgRec(((kEcgSecondi + kEcgMargine) * kEcgFs).round(), stabileS: kEcgStabileS);
     _ris = null;
+    _ultima = null;
     _appenaSalvata = false;
     setState(() {
       _err = null;
@@ -140,7 +187,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     EcgAnalisi? ris;
     if (rec != null && rec.n > 0) {
       try {
-        ris = ecgAnalizza(rec.uv, fs: kEcgFs);
+        ris = ecgAnalizza(rec.uv, fs: kEcgFs, skipS: 0);
       } catch (_) {
         ris = null;
       }
@@ -150,8 +197,12 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       _ris = ris;
       _f = (rec != null && rec.n > 0) ? _Fase.fine : _Fase.riposo;
     });
-    if (ris != null) {
-      _storage.addEcg(widget.subject.id, EcgSalvato(DateTime.now(), ris)).then((_) async {
+    if (ris != null && rec != null) {
+      // Ora di inizio della registrazione stabile.
+      final inizio = DateTime.now().subtract(Duration(seconds: rec.seconds.round()));
+      final salvato = EcgSalvato(inizio, ris);
+      _ultima = salvato;
+      _storage.addEcg(widget.subject.id, salvato).then((_) async {
         _appenaSalvata = true;
         await _carica();
       }).catchError((Object _) {});
@@ -168,6 +219,26 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
           Expanded(flex: 4, child: Text(v, style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600))),
         ]),
       );
+
+  /// Riga con la soglia di riferimento sotto il valore; in rosso se il valore e' oltre la soglia.
+  Widget _rigaRif(String k, String v, EcgRif? r, TextTheme tt, ColorScheme cs) {
+    if (r == null) return _riga(k, v, tt);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 5, child: Text(k, style: tt.bodyMedium)),
+          Expanded(
+            flex: 4,
+            child: Text(v,
+                style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: r.fuori ? cs.error : null)),
+          ),
+        ]),
+        Text('Soglia: ${r.soglia}', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+        if (r.avviso != null) Text(r.avviso!, style: tt.bodySmall?.copyWith(color: cs.error)),
+      ]),
+    );
+  }
 
   List<Widget> _risultati(EcgAnalisi a, TextTheme tt, ColorScheme cs) {
     final w = <Widget>[];
@@ -204,17 +275,19 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       _riga('Esclusi dal battito medio', '${a.formaScartati}', tt),
       const SizedBox(height: 12),
       Text('Intervalli e ampiezze', style: tt.titleMedium),
-      _riga('PR', _v(a.pr, 0, 'ms'), tt),
-      _riga('QRS', _v(a.qrs, 0, 'ms'), tt),
+      _rigaRif('PR', _v(a.pr, 0, 'ms'), ecgRifPr(a.pr), tt, cs),
+      _rigaRif('QRS', _v(a.qrs, 0, 'ms'), ecgRifQrs(a.qrs), tt, cs),
       _riga('QT (tangente)', _v(a.qt, 0, 'ms'), tt),
-      _riga('QTc Bazett', _v(a.qtcB, 0, 'ms'), tt),
+      _rigaRif('QTc Bazett', _v(a.qtcB, 0, 'ms'), ecgRifQtcB(a.qtcB, maschio: widget.subject.sex == Sex.male), tt, cs),
       _riga('QTc Fridericia', _v(a.qtcF, 0, 'ms'), tt),
       _riga('Onda R', _v(a.ampR, 0, 'µV'), tt),
       _riga('Onda P', _v(a.ampP, 0, 'µV'), tt),
       _riga('Onda T', _v(a.ampT, 0, 'µV'), tt),
       _riga('Onde T positive', _v(a.tPositive, 0, '%'), tt),
-      _riga('Punto J', _v(a.ampJ, 0, 'µV'), tt),
+      _rigaRif('Punto J', _v(a.ampJ, 0, 'µV'), ecgRifJ(a.ampJ), tt, cs),
       _riga('ST a 60 ms da J', _v(a.st60, 0, 'µV'), tt),
+      const SizedBox(height: 8),
+      Text(kEcgRifFonte, style: tt.bodySmall),
       const SizedBox(height: 8),
       Text(
         'Una sola derivazione a 130 Hz: gli intervalli hanno un\'incertezza di qualche millisecondo. '
@@ -241,6 +314,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         const SizedBox(height: 12),
         ..._risultati(vista.ris, tt, cs),
         const SizedBox(height: 16),
+        _bottoneHrv(vista),
+        const SizedBox(height: 8),
         Row(children: [
           OutlinedButton.icon(
             onPressed: () => setState(() => _vista = null),
@@ -260,7 +335,9 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       Text('ECG da fascia Polar', style: tt.titleLarge),
       const SizedBox(height: 8),
       Text(
-        'Registra 3 minuti di ECG (130 Hz) e ne ricava battito medio, intervalli, ampiezze, respiro e variabilità. '
+        'Registra 5 minuti di ECG (130 Hz) e ne ricava battito medio, intervalli, ampiezze, respiro e variabilità. '
+        'Il conteggio parte quando il segnale è pulito da $kEcgStabileS secondi. '
+        'La registrazione può diventare la lettura tonica dell\'HRV. '
         'Fascia umida e ben aderente, seduto, fermo, respiro spontaneo. '
         'Chiudi Elite HRV e Polar Beat: la fascia parla con una sola app alla volta. '
         'Tieni lo schermo acceso e l\'app aperta per tutta la registrazione.',
@@ -309,15 +386,25 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         case _Fase.registra:
           if (rec != null) {
             final sat = rec.saturatedShare((kEcgFs * 2).round());
+            final attesa = rec.inAttesa;
             children.addAll([
-              Text('${rec.seconds.floor()} s su $kEcgSecondi s', style: tt.titleMedium),
+              Text(
+                attesa
+                    ? 'Aspetto il segnale pulito: ${rec.secondiPuliti.floor()} s su $kEcgStabileS s'
+                    : '${math.min(rec.seconds.floor(), kEcgSecondi)} s su $kEcgSecondi s',
+                style: tt.titleMedium,
+              ),
               const SizedBox(height: 8),
-              LinearProgressIndicator(value: (rec.n / rec.target).clamp(0.0, 1.0).toDouble()),
+              LinearProgressIndicator(
+                value: attesa
+                    ? (rec.secondiPuliti / kEcgStabileS).clamp(0.0, 1.0).toDouble()
+                    : (rec.seconds / kEcgSecondi).clamp(0.0, 1.0).toDouble(),
+              ),
               const SizedBox(height: 12),
               SizedBox(
                 height: 160,
                 width: double.infinity,
-                child: CustomPaint(painter: _TracePainter(rec.uv, cs.primary, cs.outlineVariant)),
+                child: CustomPaint(painter: _TracePainter(rec.recenti, cs.primary, cs.outlineVariant)),
               ),
               if (sat > 0.5)
                 Padding(
@@ -340,7 +427,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
             final ris = _ris;
             children.add(Text(
               rec.done
-                  ? 'Registrazione completa: ${rec.seconds.toStringAsFixed(0)} s.'
+                  ? 'Registrazione completa: $kEcgSecondi s.'
                   : 'Registrazione parziale: ${rec.seconds.toStringAsFixed(0)} s su $kEcgSecondi.',
               style: tt.titleMedium,
             ));
@@ -357,6 +444,10 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text('Analisi salvata nello storico di ${widget.subject.fullName}.', style: tt.bodySmall),
                 ));
+              }
+              final u = _ultima;
+              if (u != null) {
+                children.addAll([_bottoneHrv(u), const SizedBox(height: 12)]);
               }
               children.addAll(_risultati(ris, tt, cs));
             }
