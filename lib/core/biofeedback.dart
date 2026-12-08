@@ -38,6 +38,21 @@ class BioSchema {
   String get descrizione =>
       '${_f(inS)}-${_f(pienoS)}-${_f(outS)}-${_f(vuotoS)} s · ${atti.toStringAsFixed(1).replaceAll('.', ',')} atti/min';
 
+  /// Forma dello schema, solo descrittiva: da due tappe "a onda", con tre "triangolare",
+  /// con quattro "quadrato" se uguali e "rettangolare" altrimenti. Simmetrico: nel triangolo
+  /// le tre tappe uguali; altrimenti inspirazione ed espirazione uguali e le due trattenute pure.
+  String get forma {
+    final n = [inS, pienoS, outS, vuotoS].where((v) => v > 0).length;
+    final base = switch (n) {
+      <= 2 => 'a onda',
+      3 => 'triangolare',
+      _ => (inS == pienoS && inS == outS && inS == vuotoS) ? 'quadrato' : 'rettangolare',
+    };
+    final v = [inS, pienoS, outS, vuotoS].where((x) => x > 0).toList();
+    final sim = n == 3 ? v[0] == v[1] && v[1] == v[2] : inS == outS && pienoS == vuotoS;
+    return '$base, ${sim ? 'simmetrico' : 'asimmetrico'}';
+  }
+
   double _u(double t) {
     final c = cicloS;
     var u = t % c;
@@ -78,12 +93,13 @@ class BioSchema {
 /// (help.elitehrv.com/article/393), letta l'8/12/2026. Altri si aggiungono dalla scheda Biofeedback.
 const List<BioSchema> kBioPredefiniti = [
   BioSchema('Fasico 6 atti/min', 5, 0, 5, 0),
-  BioSchema('Deep Calm', 4, 1, 8, 1),
-  BioSchema('Ease Anxiety', 4, 0, 7, 0),
-  BioSchema('Relieve Stress (Box)', 4, 4, 4, 4),
-  BioSchema('Balance', 5, 0, 5, 0),
-  BioSchema('Awaken', 6, 0, 2, 0),
-  BioSchema('Focus', 4, 1, 4, 1),
-  BioSchema('Workout Priming', 3, 6, 12, 0),
-  BioSchema('Post Workout Recovery', 5, 0, 8, 0),
+  BioSchema('Calma profonda', 4, 1, 8, 1),
+  BioSchema('Allenta l\'ansia', 4, 0, 7, 0),
+  BioSchema('Scarica lo stress (quadrato)', 4, 4, 4, 4),
+  BioSchema('Equilibrio', 5, 0, 5, 0),
+  BioSchema('Risveglio', 6, 0, 2, 0),
+  BioSchema('Concentrazione', 4, 1, 4, 1),
+  BioSchema('Attivazione pre-allenamento', 3, 6, 12, 0),
+  BioSchema('Recupero post-allenamento', 5, 0, 8, 0),
+  BioSchema('Addormentamento 4-7-8', 4, 7, 8, 0),
 ];

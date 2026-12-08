@@ -63,12 +63,27 @@ void main() {
       for (final x in kBioPredefiniti) {
         expect(x.valido, true);
       }
-      final box = kBioPredefiniti.firstWhere((e) => e.nome == 'Relieve Stress (Box)');
+      final box = kBioPredefiniti.firstWhere((e) => e.nome == 'Scarica lo stress (quadrato)');
       expect(box.descrizione, '4-4-4-4 s · 3,8 atti/min');
-      final w = kBioPredefiniti.firstWhere((e) => e.nome == 'Workout Priming');
+      final w = kBioPredefiniti.firstWhere((e) => e.nome == 'Attivazione pre-allenamento');
       expect(w.cicloS, 21);
-      final d = kBioPredefiniti.firstWhere((e) => e.nome == 'Deep Calm');
+      final d = kBioPredefiniti.firstWhere((e) => e.nome == 'Calma profonda');
       expect(d.cicloS, 14);
+    });
+    test('forma descrittiva', () {
+      expect(const BioSchema('a', 4, 4, 4, 4).forma, 'quadrato, simmetrico');
+      expect(const BioSchema('a', 4, 1, 4, 1).forma, 'rettangolare, simmetrico');
+      expect(const BioSchema('a', 4, 1, 8, 1).forma, 'rettangolare, asimmetrico');
+      expect(const BioSchema('a', 4, 7, 8, 0).forma, 'triangolare, asimmetrico');
+      expect(const BioSchema('a', 4, 4, 4, 0).forma, 'triangolare, simmetrico');
+      expect(const BioSchema('a', 5, 0, 5, 0).forma, 'a onda, simmetrico');
+      expect(const BioSchema('a', 5, 0, 8, 0).forma, 'a onda, asimmetrico');
+    });
+
+    test('4-7-8 presente', () {
+      final x = kBioPredefiniti.firstWhere((e) => e.nome == 'Addormentamento 4-7-8');
+      expect(x.cicloS, 19);
+      expect(x.descrizione, '4-7-8-0 s · 3,2 atti/min');
     });
   });
 }

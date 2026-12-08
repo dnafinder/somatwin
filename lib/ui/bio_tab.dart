@@ -484,7 +484,7 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
               leading: Icon(scelto ? Icons.radio_button_checked : Icons.radio_button_unchecked,
                   color: scelto ? cs.primary : null),
               title: Text(x.nome),
-              subtitle: Text(x.descrizione),
+              subtitle: Text('${x.descrizione} · ${x.forma}'),
               onTap: () => setState(() => _sel = x.nome),
               trailing: custom
                   ? IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Elimina schema', onPressed: () => _eliminaSchema(x))
