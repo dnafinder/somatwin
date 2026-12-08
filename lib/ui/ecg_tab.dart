@@ -841,6 +841,24 @@ class _BeatPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
 
+    // punto J e ST a 60 ms da J, con il loro valore rispetto alla riga isoelettrica
+    final ij = a.iJ;
+    if (ij != null && ij >= 0 && ij < m.length) {
+      canvas.drawLine(Offset(padL, yp(0)), Offset(padL + w, yp(0)),
+          Paint()..color = ink.withAlpha(90)..strokeWidth = 0.8);
+      canvas.drawCircle(Offset(xp(ij), yp(m[ij])), 4, Paint()..color = line);
+      if (a.ampJ != null) {
+        _txt(canvas, 'J ${a.ampJ!.round()} µV', xp(ij) + 6, yp(m[ij]) + 6, fs: 12, bold: true, center: false);
+      }
+      final is60 = ij + (0.06 * a.mediaFs).round();
+      if (is60 < m.length) {
+        canvas.drawCircle(Offset(xp(is60), yp(m[is60])), 3, Paint()..color = line);
+        if (a.st60 != null) {
+          _txt(canvas, 'ST ${a.st60!.round()} µV', xp(is60) + 4, yp(m[is60]) - 19, fs: 12, bold: true, center: false);
+        }
+      }
+    }
+
     // valori di R e T sul picco
     if (a.ampR != null) {
       _txt(canvas, 'R ${a.ampR!.round()} µV', xp(a.iR) + 6, yp(m[a.iR]) - 2, fs: 12, bold: true, center: false);
