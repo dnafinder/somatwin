@@ -12,15 +12,16 @@ import '../core/hrv_history.dart';
 import '../core/hrv_import.dart';
 import '../core/models.dart';
 import '../core/pacer.dart';
+import '../core/resonance.dart';
 import '../ecg_source.dart';
 import '../storage.dart';
 import 'confirm.dart';
 
 enum _Fase { riposo, cerca, collega, registra, fine }
 
-enum _Modo { tonico, fasico }
+enum _Modo { tonico, fasico, risonanza }
 
-/// Registra l'ECG dalla fascia Polar H10 (tonico a respiro libero o fasico con pacer) e ne mostra l'analisi.
+/// Registra l'ECG dalla fascia Polar H10 (tonico a respiro libero, fasico con pacer, ricerca della risonanza) e ne mostra l'analisi.
 class EcgTab extends StatefulWidget {
   final Subject subject;
 
@@ -132,11 +133,79 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   static String _ora(DateTime d) =>
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-  Widget _bottoneHrv(EcgSalvato e) => OutlinedButton.icon(
-        onPressed: () => _comeHrv(e),
-        icon: const Icon(Icons.monitor_heart_outlined),
-        label: Text(e.fasico ? 'Usa come HRV fasico' : 'Usa come HRV tonico'),
-      );
+  Widget _bottoneHrv(EcgSalvato e) => e.riso != null
+      ? const SizedBox.shrink()
+      : OutlinedButton.icon(
+          onPressed: () => _comeHrv(e),
+          icon: const Icon(Icons.monitor_heart_outlined),
+          label: Text(e.fasico ? 'Usa come HRV fasico' : 'Usa come HRV tonico'),
+        );
+
+  static String _tipo(EcgSalvato e) => e.riso != null ? 'risonanza' : (e.fasico ? 'fasico' : 'tonico');
+
+  /// Esito della ricerca della risonanza: candidato, grafico a barre e tabella dei gradini.
+  List<Widget> _risoRisultati(RisoEsito e, TextTheme tt, ColorScheme cs) {
+    String n(double? v, int d) => v == null ? '–' : v.toStringAsFixed(d);
+    final w = <Widget>[Text('Frequenza di risonanza', style: tt.titleMedium), const SizedBox(height: 4)];
+    final m = e.migliore;
+    if (m == null) {
+      w.add(Text(
+        'Meno di tre gradini su cinque sono validi (respiro non in linea con il pacer, o tratto troppo disturbato): non posso indicare un ritmo.',
+        style: tt.bodyMedium?.copyWith(color: cs.error),
+      ));
+    } else {
+      w.add(Text('Ritmo candidato: ${n(m, 1)} atti/min', style: tt.titleLarge));
+      w.add(const SizedBox(height: 4));
+      w.add(Text(
+        e.concordi
+            ? 'Potenza LF e ampiezza picco-valle della frequenza cardiaca sono massime allo stesso ritmo.'
+            : 'Potenza LF massima a ${n(e.perLf, 1)} atti/min, ampiezza picco-valle massima a ${n(e.perRsa, 1)} atti/min: i due criteri non coincidono, il candidato è il ritmo che li rende entrambi alti.',
+        style: tt.bodyMedium,
+      ));
+      if (e.aEstremo) {
+        w.add(const SizedBox(height: 4));
+        w.add(Text(
+          'Il candidato è a un estremo del campo provato (${n(kRisoRitmi.first, 1)}–${n(kRisoRitmi.last, 1)} atti/min): la risonanza potrebbe stare oltre.',
+          style: tt.bodyMedium?.copyWith(color: cs.error),
+        ));
+      }
+    }
+    w.addAll([
+      const SizedBox(height: 8),
+      SizedBox(
+        height: 190,
+        width: double.infinity,
+        child: CustomPaint(painter: _RisoPainter(e, cs.primary, const Color(0xFFE040D0), cs.onSurface, cs.outlineVariant)),
+      ),
+      const SizedBox(height: 4),
+      Text('Barre piene: potenza LF (colore del tema) e ampiezza picco-valle (magenta), ciascuna rapportata al massimo dei gradini validi. Barre vuote: gradino non valido.', style: tt.bodySmall),
+      const SizedBox(height: 8),
+    ]);
+    for (final g in e.gradini) {
+      w.add(_riga(
+        '${n(g.atti, 1)} atti/min',
+        g.valido
+            ? 'LF ${n(g.lf, 0)} ms² · ampiezza ${n(g.rsa, 1)} bpm'
+            : (g.durataS <= 0
+                ? 'dati insufficienti'
+                : g.inLinea
+                    ? 'tratto troppo breve'
+                    : 'respiro misurato ${n(g.respiro, 1)}, fuori dal pacer'),
+        tt,
+      ));
+    }
+    w.addAll([
+      const SizedBox(height: 8),
+      Text(
+        'Protocollo a gradini (Lehrer): 5 ritmi da ${n(kRisoRitmi.first, 1)} a ${n(kRisoRitmi.last, 1)} atti/min, ${kRisoGradinoS.round()} s ciascuno. '
+        'Si analizzano gli ultimi ${(kRisoGradinoS - kRisoScartoS).round()} s di ogni gradino; i primi ${kRisoScartoS.round()} s sono assestamento. '
+        'La letteratura non indica un ritmo migliore in assoluto e il risultato di una seduta può cambiare da un giorno all\'altro: è un\'indicazione, non una misura definitiva.',
+        style: tt.bodySmall,
+      ),
+      const SizedBox(height: 16),
+    ]);
+    return w;
+  }
 
   static String _quando(DateTime d) {
     String z(int v) => v.toString().padLeft(2, '0');
@@ -185,7 +254,11 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     _scan?.cancel();
     _id = d.id;
     _modoRec = _modo;
-    _durRec = _modo == _Modo.fasico ? _durFas : kEcgSecondi;
+    _durRec = switch (_modo) {
+      _Modo.tonico => kEcgSecondi,
+      _Modo.fasico => _durFas,
+      _Modo.risonanza => kRisoTotaleS.round(),
+    };
     _rec = EcgRec(((_durRec + kEcgMargine) * kEcgFs).round(), stabileS: kEcgStabileS);
     _ris = null;
     _ultima = null;
@@ -227,7 +300,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     EcgAnalisi? ris;
     if (rec != null && rec.n > 0) {
       try {
-        ris = ecgAnalizza(rec.uv, fs: kEcgFs, skipS: 0, guidato: _modoRec == _Modo.fasico);
+        ris = ecgAnalizza(rec.uv, fs: kEcgFs, skipS: 0, guidato: _modoRec != _Modo.tonico);
       } catch (_) {
         ris = null;
       }
@@ -240,7 +313,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     if (ris != null && rec != null) {
       // Ora di inizio della registrazione stabile.
       final inizio = DateTime.now().subtract(Duration(seconds: rec.seconds.round()));
-      final salvato = EcgSalvato(inizio, ris, fasico: _modoRec == _Modo.fasico);
+      final riso = _modoRec == _Modo.risonanza ? risoAnalizza(ris.rrMs) : null;
+      final salvato = EcgSalvato(inizio, ris, fasico: _modoRec == _Modo.fasico, riso: riso);
       _ultima = salvato;
       _storage.addEcg(widget.subject.id, salvato).then((_) async {
         _appenaSalvata = true;
@@ -362,8 +436,9 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     final vista = _vista;
     if (vista != null) {
       return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 32 + MediaQuery.of(context).viewPadding.bottom), children: [
-        Text('Registrazione ${vista.fasico ? 'fasica' : 'tonica'} del ${_quando(vista.quando)}', style: tt.titleLarge),
+        Text('Registrazione ${vista.riso != null ? 'di risonanza' : (vista.fasico ? 'fasica' : 'tonica')} del ${_quando(vista.quando)}', style: tt.titleLarge),
         const SizedBox(height: 12),
+        if (vista.riso != null) ..._risoRisultati(vista.riso!, tt, cs),
         ..._risultati(vista.ris, tt, cs, fasico: vista.fasico),
         const SizedBox(height: 16),
         _bottoneHrv(vista),
@@ -389,6 +464,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       Text(
         'Registra l\'ECG (130 Hz) e ne ricava battito medio, intervalli, ampiezze, respiro e variabilità. '
         'Tonico: 5 minuti a respiro libero. Fasico: respiro guidato a 6 atti al minuto (5 secondi in, 5 out). '
+        'Risonanza: 15 minuti di respiro guidato a cinque ritmi decrescenti, per trovare quello che dà la massima oscillazione del cuore. '
         'Il conteggio parte quando il segnale è pulito da $kEcgStabileS secondi. '
         'La registrazione può diventare la lettura tonica o fasica dell\'HRV. '
         'Fascia umida e ben aderente, seduto, fermo, respiro spontaneo. '
@@ -411,7 +487,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
             SegmentedButton<_Modo>(
               segments: const [
                 ButtonSegment(value: _Modo.tonico, label: Text('Tonico 5 min')),
-                ButtonSegment(value: _Modo.fasico, label: Text('Fasico guidato')),
+                ButtonSegment(value: _Modo.fasico, label: Text('Fasico')),
+                ButtonSegment(value: _Modo.risonanza, label: Text('Risonanza')),
               ],
               selected: {_modo},
               onSelectionChanged: (v) => setState(() => _modo = v.first),
@@ -428,6 +505,14 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
                 ],
                 selected: {_durFas},
                 onSelectionChanged: (v) => setState(() => _durFas = v.first),
+              ),
+            ],
+            if (_modo == _Modo.risonanza) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Quindici minuti, seduto e fermo: cinque gradini da ${kRisoGradinoS.round()} s a ${kRisoRitmi.map((r) => r.toStringAsFixed(1)).join(', ')} atti/min. '
+                'Segui il cerchio: il ritmo cambia da solo a ogni gradino. Respira col diaframma, senza forzare.',
+                style: tt.bodySmall,
               ),
             ],
             const SizedBox(height: 16),
@@ -466,6 +551,13 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
             final sat = rec.saturatedShare((kEcgFs * 2).round());
             final attesa = rec.inAttesa;
             if (_modoRec == _Modo.fasico) children.add(const _Pacer());
+            if (_modoRec == _Modo.risonanza && !attesa) {
+              final g = risoGradinoAl(rec.seconds) ?? (kRisoRitmi.length - 1);
+              children.addAll([
+                Text('Gradino ${g + 1} di ${kRisoRitmi.length}: ${kRisoRitmi[g].toStringAsFixed(1)} atti/min', style: tt.titleMedium),
+                _Pacer(key: ValueKey(g), atti: kRisoRitmi[g]),
+              ]);
+            }
             children.addAll([
               Text(
                 attesa
@@ -528,6 +620,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
               if (u != null) {
                 children.addAll([_bottoneHrv(u), const SizedBox(height: 12)]);
               }
+              final ru = _ultima?.riso;
+              if (ru != null) children.addAll(_risoRisultati(ru, tt, cs));
               children.addAll(_risultati(ris, tt, cs, fasico: _modoRec == _Modo.fasico));
             }
             children.addAll([
@@ -553,7 +647,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         children.add(Card(
           child: ListTile(
             leading: const Icon(Icons.monitor_heart_outlined),
-            title: Text('${_quando(e.quando)} · ${e.fasico ? 'fasico' : 'tonico'}'),
+            title: Text('${_quando(e.quando)} · ${_tipo(e)}'),
             subtitle: Text(
                 'FC ${r.fc.round()} bpm · QRS ${r.qrs.round()} ms${r.qtcF == null ? '' : ' · QTcF ${r.qtcF!.round()} ms'}'),
             onTap: () => setState(() => _vista = e),
@@ -592,7 +686,9 @@ const Color _kInspira = Color(0xFF4FC3F7);
 const Color _kEspira = Color(0xFFE040D0);
 
 class _Pacer extends StatefulWidget {
-  const _Pacer();
+  /// Atti al minuto; inspirazione ed espirazione durano meta' ciclo ciascuna.
+  final double atti;
+  const _Pacer({super.key, this.atti = 6});
 
   @override
   State<_Pacer> createState() => _PacerState();
@@ -605,14 +701,15 @@ class _PacerState extends State<_Pacer> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _c = AnimationController(vsync: this, duration: const Duration(seconds: 10))..repeat();
+    _c = AnimationController(vsync: this, duration: Duration(milliseconds: (60000 / widget.atti).round()))..repeat();
     _c.addListener(_tick);
     HapticFeedback.mediumImpact();
     vibra();
   }
 
   void _tick() {
-    final i = pacerInspira(_c.value * (kPacerInS + kPacerOutS));
+    final m = 30.0 / widget.atti;
+    final i = pacerInspira(_c.value * 2 * m, inS: m, outS: m);
     if (i != _in) {
       _in = i;
       HapticFeedback.mediumImpact();
@@ -636,10 +733,11 @@ class _PacerState extends State<_Pacer> with SingleTickerProviderStateMixin {
         AnimatedBuilder(
           animation: _c,
           builder: (context, _) {
-            final t = _c.value * (kPacerInS + kPacerOutS);
+            final m = 30.0 / widget.atti;
+            final t = _c.value * 2 * m;
             return CustomPaint(
               size: Size.infinite,
-              painter: _PacerPainter(pacerLivello(t), pacerInspira(t) ? _kInspira : _kEspira),
+              painter: _PacerPainter(pacerLivello(t, inS: m, outS: m), pacerInspira(t, inS: m, outS: m) ? _kInspira : _kEspira),
             );
           },
         ),
@@ -674,6 +772,78 @@ class _PacerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PacerPainter old) => old.livello != livello || old.colore != colore;
+}
+
+/// Barre per gradino: potenza LF e ampiezza picco-valle, ciascuna rapportata al proprio massimo tra i gradini validi.
+class _RisoPainter extends CustomPainter {
+  final RisoEsito e;
+  final Color cLf;
+  final Color cRsa;
+  final Color ink;
+  final Color grid;
+  _RisoPainter(this.e, this.cLf, this.cRsa, this.ink, this.grid);
+
+  void _txt(Canvas c, String t, double x, double y, {double fs = 11, bool bold = false}) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: t,
+        style: TextStyle(color: ink, fontSize: fs, fontWeight: bold ? FontWeight.w600 : FontWeight.w400),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(c, Offset(x - tp.width / 2, y));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const padL = 8.0, padR = 8.0, padT = 8.0, padB = 24.0;
+    final w = size.width - padL - padR;
+    final h = size.height - padT - padB;
+    final n = e.gradini.length;
+    if (n == 0 || w <= 0 || h <= 0) return;
+    var mLf = 0.0, mRsa = 0.0;
+    for (final g in e.gradini) {
+      if (!g.valido) continue;
+      if (g.lf! > mLf) mLf = g.lf!;
+      if (g.rsa! > mRsa) mRsa = g.rsa!;
+    }
+    canvas.drawLine(Offset(padL, padT + h), Offset(padL + w, padT + h), Paint()
+      ..color = grid
+      ..strokeWidth = 1);
+    final slot = w / n;
+    final bw = slot * 0.3;
+    for (var i = 0; i < n; i++) {
+      final g = e.gradini[i];
+      final cx = padL + slot * (i + 0.5);
+      final best = e.migliore != null && g.atti == e.migliore;
+      if (best) {
+        canvas.drawRect(
+          Rect.fromLTWH(padL + slot * i + 2, padT, slot - 4, h),
+          Paint()..color = ink.withAlpha(24),
+        );
+      }
+      void barra(double? v, double mx, Color col, double x0) {
+        final fill = Paint()..color = col;
+        final edge = Paint()
+          ..color = col
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5;
+        if (g.valido && v != null && mx > 0) {
+          final bh = (v / mx) * h;
+          canvas.drawRect(Rect.fromLTWH(x0, padT + h - bh, bw, bh), fill);
+        } else {
+          canvas.drawRect(Rect.fromLTWH(x0, padT + h - h * 0.08, bw, h * 0.08), edge);
+        }
+      }
+
+      barra(g.lf, mLf, cLf, cx - bw - 1);
+      barra(g.rsa, mRsa, cRsa, cx + 1);
+      _txt(canvas, g.atti.toStringAsFixed(1), cx, padT + h + 5, bold: best);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RisoPainter old) => old.e != e;
 }
 
 /// Ultimi 5 secondi di traccia, con scala automatica.

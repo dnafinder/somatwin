@@ -11,6 +11,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'resonance.dart';
+
 /// Fattore di sovracampionamento del battito medio.
 const int kEcgUp = 4;
 
@@ -214,14 +216,23 @@ class EcgSalvato {
 
   /// true: registrazione con respiro guidato a 6 atti/min (fasico).
   final bool fasico;
-  const EcgSalvato(this.quando, this.ris, {this.fasico = false});
 
-  Map<String, dynamic> toJson() => {'quando': quando.toIso8601String(), 'ris': ris.toJson(), 'fasico': fasico};
+  /// Esito della ricerca della frequenza di risonanza; non nullo solo per quella registrazione.
+  final RisoEsito? riso;
+  const EcgSalvato(this.quando, this.ris, {this.fasico = false, this.riso});
+
+  Map<String, dynamic> toJson() => {
+        'quando': quando.toIso8601String(),
+        'ris': ris.toJson(),
+        'fasico': fasico,
+        if (riso != null) 'riso': riso!.toJson(),
+      };
 
   factory EcgSalvato.fromJson(Map<String, dynamic> j) => EcgSalvato(
         DateTime.parse(j['quando'] as String),
         EcgAnalisi.fromJson(j['ris'] as Map<String, dynamic>),
         fasico: (j['fasico'] as bool?) ?? false,
+        riso: j['riso'] == null ? null : RisoEsito.fromJson(j['riso'] as Map<String, dynamic>),
       );
 }
 

@@ -1,0 +1,198 @@
+/// Ricerca della frequenza di risonanza respiratoria: cinque gradini di respiro
+/// guidato, da 6,5 a 4,5 atti/min a passi di 0,5, ciascuno di 3 minuti (protocollo a
+/// gradini di Lehrer). Per ogni gradino si misurano la potenza LF e l'ampiezza
+/// picco-valle della frequenza cardiaca; il ritmo che le rende entrambe massime
+/// e' il candidato.
+library;
+
+import 'hrv.dart';
+
+/// Ritmi dei gradini, in atti al minuto, nell'ordine in cui si fanno.
+const List<double> kRisoRitmi = [6.5, 6.0, 5.5, 5.0, 4.5];
+
+/// Durata di un gradino (s).
+const double kRisoGradinoS = 180;
+
+/// Secondi iniziali di ogni gradino che non entrano nell'analisi (assestamento al nuovo ritmo):
+/// restano gli ultimi 130 s, cosi' la durata supera sempre i 120 s che LF richiede.
+const double kRisoScartoS = 50;
+
+/// Durata totale della registrazione utile (s).
+double get kRisoTotaleS => kRisoRitmi.length * kRisoGradinoS;
+
+/// Indice del gradino in corso al secondo [t] dall'inizio della registrazione;
+/// null se non e' ancora iniziata o e' finita.
+int? risoGradinoAl(double t) {
+  if (t < 0 || t >= kRisoTotaleS) return null;
+  return (t / kRisoGradinoS).floor();
+}
+
+/// Secondi di inspirazione (uguali a quelli di espirazione) per un ritmo in atti/min.
+double risoMezzoCicloS(double atti) => 30.0 / atti;
+
+double? _n(Object? v) => v == null ? null : (v as num).toDouble();
+
+class RisoGradino {
+  final double atti;
+
+  /// Potenza LF (ms2) e ampiezza picco-valle della FC (bpm) nel tratto analizzato.
+  final double? lf;
+  final double? rsa;
+
+  /// Frequenza (Hz) del picco dominante e respiro letto dal tacogramma (atti/min).
+  final double? picco;
+  final double? respiro;
+
+  /// Secondi analizzati.
+  final double durataS;
+
+  /// Il respiro misurato e' entro 1 atto/min da quello guidato.
+  final bool inLinea;
+
+  /// Ha tutte le misure e la durata sufficiente per entrare nel confronto.
+  final bool valido;
+  const RisoGradino({
+    required this.atti,
+    required this.lf,
+    required this.rsa,
+    required this.picco,
+    required this.respiro,
+    required this.durataS,
+    required this.inLinea,
+    required this.valido,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'atti': atti,
+        'lf': lf == null ? null : (lf! * 10).round() / 10,
+        'rsa': rsa == null ? null : (rsa! * 100).round() / 100,
+        'picco': picco == null ? null : (picco! * 1000).round() / 1000,
+        'respiro': respiro == null ? null : (respiro! * 10).round() / 10,
+        'durataS': (durataS * 10).round() / 10,
+        'inLinea': inLinea,
+        'valido': valido,
+      };
+
+  factory RisoGradino.fromJson(Map<String, dynamic> j) => RisoGradino(
+        atti: (j['atti'] as num).toDouble(),
+        lf: _n(j['lf']),
+        rsa: _n(j['rsa']),
+        picco: _n(j['picco']),
+        respiro: _n(j['respiro']),
+        durataS: (j['durataS'] as num).toDouble(),
+        inLinea: (j['inLinea'] as bool?) ?? false,
+        valido: (j['valido'] as bool?) ?? false,
+      );
+}
+
+class RisoEsito {
+  final List<RisoGradino> gradini;
+
+  /// Ritmo candidato (atti/min); null se i gradini validi sono meno di tre.
+  final double? migliore;
+
+  /// Ritmo con la potenza LF piu' alta e quello con l'ampiezza picco-valle piu' alta.
+  final double? perLf;
+  final double? perRsa;
+  const RisoEsito(this.gradini, this.migliore, this.perLf, this.perRsa);
+
+  bool get concordi => perLf != null && perLf == perRsa;
+
+  /// Il candidato e' a un estremo del campo provato (6,5 o 4,5): la risonanza potrebbe stare oltre.
+  bool get aEstremo {
+    final m = migliore;
+    if (m == null) return false;
+    return m == kRisoRitmi.first || m == kRisoRitmi.last;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'gradini': [for (final g in gradini) g.toJson()],
+        'migliore': migliore,
+        'perLf': perLf,
+        'perRsa': perRsa,
+      };
+
+  factory RisoEsito.fromJson(Map<String, dynamic> j) => RisoEsito(
+        [for (final g in (j['gradini'] as List)) RisoGradino.fromJson(g as Map<String, dynamic>)],
+        _n(j['migliore']),
+        _n(j['perLf']),
+        _n(j['perRsa']),
+      );
+}
+
+/// Analizza gli intervalli RR [rrMs] (ms, consecutivi, il primo parte dall'inizio della
+/// registrazione) dividendoli nei gradini. Il tempo si ricostruisce sommando gli RR.
+/// Null se gli RR coprono meno di due gradini.
+RisoEsito? risoAnalizza(
+  List<double> rrMs, {
+  List<double> ritmi = kRisoRitmi,
+  double gradinoS = kRisoGradinoS,
+  double scartoS = kRisoScartoS,
+}) {
+  if (rrMs.length < 40) return null;
+  final fine = <double>[]; // tempo (s) in cui chiude ogni intervallo
+  var c = 0.0;
+  for (final v in rrMs) {
+    c += v / 1000;
+    fine.add(c);
+  }
+  if (c < 2 * gradinoS) return null;
+
+  final out = <RisoGradino>[];
+  for (var k = 0; k < ritmi.length; k++) {
+    final t0 = k * gradinoS + scartoS;
+    final t1 = (k + 1) * gradinoS;
+    final tratto = <double>[
+      for (var i = 0; i < rrMs.length; i++)
+        if (fine[i] > t0 && fine[i] <= t1) rrMs[i]
+    ];
+    final atti = ritmi[k];
+    final h = tratto.length >= 20 ? analyzeHrv(tratto) : null;
+    if (h == null) {
+      out.add(RisoGradino(atti: atti, lf: null, rsa: null, picco: null, respiro: null, durataS: 0, inLinea: false, valido: false));
+      continue;
+    }
+    double? get(String key) {
+      final v = h.m[key];
+      return (v == null || v.isNaN || v.isInfinite) ? null : v;
+    }
+
+    final lf = h.isValid('LF_ms2') ? get('LF_ms2') : null;
+    final rsa = get('RSA_ampiezza_bpm');
+    final picco = h.isValid('Picco_dominante_Hz') ? get('Picco_dominante_Hz') : null;
+    final resp = get('Cicli_respiro_min_(da_tacogramma)');
+    final dur = h.durata;
+    final linea = resp != null && (resp - atti).abs() <= 1.0;
+    out.add(RisoGradino(
+      atti: atti,
+      lf: lf,
+      rsa: rsa,
+      picco: picco,
+      respiro: resp,
+      durataS: dur,
+      inLinea: linea,
+      valido: lf != null && rsa != null && dur >= 120 && linea,
+    ));
+  }
+
+  final ok = [for (final g in out) if (g.valido) g];
+  if (ok.length < 3) return RisoEsito(out, null, null, null);
+  var maxLf = 0.0, maxRsa = 0.0;
+  for (final g in ok) {
+    if (g.lf! > maxLf) maxLf = g.lf!;
+    if (g.rsa! > maxRsa) maxRsa = g.rsa!;
+  }
+  if (maxLf <= 0 || maxRsa <= 0) return RisoEsito(out, null, null, null);
+  RisoGradino best = ok.first, bestLf = ok.first, bestRsa = ok.first;
+  var bestScore = -1.0;
+  for (final g in ok) {
+    final s = g.lf! / maxLf + g.rsa! / maxRsa;
+    if (s > bestScore) {
+      bestScore = s;
+      best = g;
+    }
+    if (g.lf! > bestLf.lf!) bestLf = g;
+    if (g.rsa! > bestRsa.rsa!) bestRsa = g;
+  }
+  return RisoEsito(out, best.atti, bestLf.atti, bestRsa.atti);
+}
