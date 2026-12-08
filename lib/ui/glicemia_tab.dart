@@ -155,7 +155,7 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
     if (a == null || s == null) return _empty();
     final tt = Theme.of(context).textTheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+      padding: EdgeInsets.fromLTRB(12, 12, 12, 32 + MediaQuery.of(context).viewPadding.bottom),
       children: [
         _header(a, s, tt),
         if (!a.hasMetrics)

@@ -360,7 +360,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     final rec = _rec;
     final vista = _vista;
     if (vista != null) {
-      return ListView(padding: const EdgeInsets.all(16), children: [
+      return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 32 + MediaQuery.of(context).viewPadding.bottom), children: [
         Text('Registrazione ${vista.fasico ? 'fasica' : 'tonica'} del ${_quando(vista.quando)}', style: tt.titleLarge),
         const SizedBox(height: 12),
         ..._risultati(vista.ris, tt, cs, fasico: vista.fasico),
@@ -580,7 +580,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       ),
     ]);
 
-    return ListView(padding: const EdgeInsets.all(16), children: children);
+    return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 32 + MediaQuery.of(context).viewPadding.bottom), children: children);
   }
 }
 

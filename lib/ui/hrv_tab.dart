@@ -505,7 +505,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     if (_aT == null && _aP == null) return _empty(tt);
     final t = _aT, p = _aP;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+      padding: EdgeInsets.fromLTRB(12, 12, 12, 32 + MediaQuery.of(context).viewPadding.bottom),
       children: [
         if (_pairs.length > 1)
           Padding(
