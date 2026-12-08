@@ -73,7 +73,17 @@ class BioSchema {
       );
 }
 
-/// Schemi forniti con l'app. Altri si aggiungono dalla scheda Biofeedback.
+/// Schemi forniti con l'app: inspira-trattieni-espira-trattieni, in secondi.
+/// Tempi dalla pagina di aiuto di Elite HRV sui ritmi guidati predefiniti
+/// (help.elitehrv.com/article/393), letta l'8/12/2026. Altri si aggiungono dalla scheda Biofeedback.
 const List<BioSchema> kBioPredefiniti = [
   BioSchema('Fasico 6 atti/min', 5, 0, 5, 0),
+  BioSchema('Deep Calm', 4, 1, 8, 1),
+  BioSchema('Ease Anxiety', 4, 0, 7, 0),
+  BioSchema('Relieve Stress (Box)', 4, 4, 4, 4),
+  BioSchema('Balance', 5, 0, 5, 0),
+  BioSchema('Awaken', 6, 0, 2, 0),
+  BioSchema('Focus', 4, 1, 4, 1),
+  BioSchema('Workout Priming', 3, 6, 12, 0),
+  BioSchema('Post Workout Recovery', 5, 0, 8, 0),
 ];

@@ -57,5 +57,18 @@ void main() {
       expect(b.nome, 'Relax');
       expect(b.outS, 6);
     });
+    test('predefiniti: tutti validi, nomi unici, tempi attesi', () {
+      final nomi = kBioPredefiniti.map((e) => e.nome).toSet();
+      expect(nomi.length, kBioPredefiniti.length);
+      for (final x in kBioPredefiniti) {
+        expect(x.valido, true);
+      }
+      final box = kBioPredefiniti.firstWhere((e) => e.nome == 'Relieve Stress (Box)');
+      expect(box.descrizione, '4-4-4-4 s · 3,8 atti/min');
+      final w = kBioPredefiniti.firstWhere((e) => e.nome == 'Workout Priming');
+      expect(w.cicloS, 21);
+      final d = kBioPredefiniti.firstWhere((e) => e.nome == 'Deep Calm');
+      expect(d.cicloS, 14);
+    });
   });
 }
