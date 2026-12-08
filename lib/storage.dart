@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/absi_table.dart';
 import 'core/cgm.dart';
+import 'core/ecg.dart';
 import 'core/hrv_history.dart';
 import 'core/hrv_import.dart';
 import 'core/models.dart';
@@ -285,10 +286,51 @@ class Storage {
     await prefs.setString(_hrvHistKey(subjectId), jsonEncode([for (final p in pts) p.toJson()]));
   }
 
+  static String _ecgKey(String subjectId) => 'ecg_v1_$subjectId';
+
+  /// Analisi ECG salvate per il soggetto, la piu' recente per prima.
+  Future<List<EcgSalvato>> loadEcg(String subjectId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_ecgKey(subjectId));
+    if (raw == null) return [];
+    final out = <EcgSalvato>[];
+    try {
+      for (final j in jsonDecode(raw) as List) {
+        try {
+          out.add(EcgSalvato.fromJson(j as Map<String, dynamic>));
+        } catch (_) {}
+      }
+    } catch (_) {}
+    out.sort((a, b) => b.quando.compareTo(a.quando));
+    return out;
+  }
+
+  Future<void> _saveEcg(String subjectId, List<EcgSalvato> list) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (list.isEmpty) {
+      await prefs.remove(_ecgKey(subjectId));
+    } else {
+      await prefs.setString(_ecgKey(subjectId), jsonEncode([for (final e in list) e.toJson()]));
+    }
+  }
+
+  Future<void> addEcg(String subjectId, EcgSalvato e) async {
+    final list = await loadEcg(subjectId);
+    list.add(e);
+    await _saveEcg(subjectId, list);
+  }
+
+  Future<void> deleteEcg(String subjectId, DateTime quando) async {
+    final list = await loadEcg(subjectId);
+    list.removeWhere((e) => e.quando == quando);
+    await _saveEcg(subjectId, list);
+  }
+
   /// Elimina il soggetto e tutte le sue misure.
   Future<void> deleteSubject(String id) async {
     await deleteCgm(id);
     await deleteHrv(id);
+    await _saveEcg(id, []);
     final list = await _loadSubjectsRaw();
     list.removeWhere((s) => s.id == id);
     await _saveSubjects(list);

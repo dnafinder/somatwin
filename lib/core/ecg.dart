@@ -101,6 +101,118 @@ class EcgAnalisi {
     required this.formaScartati,
     required this.avvisi,
   });
+
+  static double? _e(double? v) => (v == null || v.isNaN || v.isInfinite) ? null : v;
+  static double _d(dynamic v) => v == null ? double.nan : (v as num).toDouble();
+  static double? _n(dynamic v) => v == null ? null : (v as num).toDouble();
+  static int? _i(dynamic v) => v == null ? null : (v as num).toInt();
+
+  /// Quante registrazioni singole si conservano nel grafico: bastano per la dispersione.
+  static const int _maxSovrapposti = 30;
+
+  /// Serializzazione per il salvataggio: battito medio a 0,1 uV, battiti singoli a 1 uV.
+  Map<String, dynamic> toJson() {
+    final passo = sovrapposti.length > _maxSovrapposti ? (sovrapposti.length / _maxSovrapposti).ceil() : 1;
+    return {
+      'fs': fs,
+      'durataS': durataS,
+      'battiti': battiti,
+      'rrValidi': rrValidi,
+      'battitiMedia': battitiMedia,
+      'fc': _e(fc),
+      'fcQ1': _e(fcQ1),
+      'fcQ3': _e(fcQ3),
+      'rmssd': _e(rmssd),
+      'sdnn': _e(sdnn),
+      'pnn50': _e(pnn50),
+      'pnn20': _e(pnn20),
+      'respRr': _e(respRr),
+      'respR': _e(respR),
+      'media': [for (final v in media) (v * 10).round() / 10],
+      'sovrapposti': [
+        for (var q = 0; q < sovrapposti.length; q += passo) [for (final v in sovrapposti[q]) v.round()]
+      ],
+      'mediaFs': mediaFs,
+      'iR': iR,
+      'iPon': iPon,
+      'iPpk': iPpk,
+      'iQon': iQon,
+      'iJ': iJ,
+      'iTpk': iTpk,
+      'iTend': iTend,
+      'ampR': _e(ampR),
+      'ampP': _e(ampP),
+      'ampT': _e(ampT),
+      'pr': _e(pr),
+      'qrs': _e(qrs),
+      'qt': _e(qt),
+      'qtcB': _e(qtcB),
+      'qtcF': _e(qtcF),
+      'ampJ': _e(ampJ),
+      'st60': _e(st60),
+      'tPositive': _e(tPositive),
+      'rrScartati': rrScartati,
+      'atipici': atipici,
+      'formaScartati': formaScartati,
+      'avvisi': avvisi,
+    };
+  }
+
+  factory EcgAnalisi.fromJson(Map<String, dynamic> j) => EcgAnalisi(
+        fs: _d(j['fs']),
+        durataS: _d(j['durataS']),
+        battiti: (j['battiti'] as num).toInt(),
+        rrValidi: (j['rrValidi'] as num).toInt(),
+        battitiMedia: (j['battitiMedia'] as num).toInt(),
+        fc: _d(j['fc']),
+        fcQ1: _d(j['fcQ1']),
+        fcQ3: _d(j['fcQ3']),
+        rmssd: _d(j['rmssd']),
+        sdnn: _d(j['sdnn']),
+        pnn50: _d(j['pnn50']),
+        pnn20: _d(j['pnn20']),
+        respRr: _n(j['respRr']),
+        respR: _n(j['respR']),
+        media: [for (final v in j['media'] as List) (v as num).toDouble()],
+        sovrapposti: [
+          for (final b in j['sovrapposti'] as List) [for (final v in b as List) (v as num).toDouble()]
+        ],
+        mediaFs: _d(j['mediaFs']),
+        iR: (j['iR'] as num).toInt(),
+        iPon: _i(j['iPon']),
+        iPpk: _i(j['iPpk']),
+        iQon: _i(j['iQon']),
+        iJ: _i(j['iJ']),
+        iTpk: _i(j['iTpk']),
+        iTend: _i(j['iTend']),
+        ampR: _n(j['ampR']),
+        ampP: _n(j['ampP']),
+        ampT: _n(j['ampT']),
+        pr: _n(j['pr']),
+        qrs: _d(j['qrs']),
+        qt: _n(j['qt']),
+        qtcB: _n(j['qtcB']),
+        qtcF: _n(j['qtcF']),
+        ampJ: _n(j['ampJ']),
+        st60: _n(j['st60']),
+        tPositive: _n(j['tPositive']),
+        rrScartati: (j['rrScartati'] as num).toInt(),
+        atipici: (j['atipici'] as num).toInt(),
+        formaScartati: (j['formaScartati'] as num).toInt(),
+        avvisi: [for (final v in j['avvisi'] as List) v as String],
+      );
+}
+
+/// Un'analisi salvata, con la data della registrazione.
+class EcgSalvato {
+  final DateTime quando;
+  final EcgAnalisi ris;
+  const EcgSalvato(this.quando, this.ris);
+
+  Map<String, dynamic> toJson() => {'quando': quando.toIso8601String(), 'ris': ris.toJson()};
+
+  factory EcgSalvato.fromJson(Map<String, dynamic> j) =>
+      EcgSalvato(DateTime.parse(j['quando'] as String), EcgAnalisi.fromJson(j['ris'] as Map<String, dynamic>));
 }
 
 // ---------------------------------------------------------------- utilita'

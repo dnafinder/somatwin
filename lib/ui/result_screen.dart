@@ -226,7 +226,7 @@ class _ResultScreenState extends State<ResultScreen> {
           if (hasPrev) _compareTab(),
           GlicemiaTab(subject: widget.subject),
           HrvTab(subject: widget.subject),
-          const EcgTab(),
+          EcgTab(subject: widget.subject),
         ]),
       ),
     );

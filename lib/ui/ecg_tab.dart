@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import '../core/ecg.dart';
 import '../core/ecg_rec.dart';
 import '../ecg_source.dart';
+import '../storage.dart';
+import 'confirm.dart';
 
 enum _Fase { riposo, cerca, collega, registra, fine }
 
 /// Registra 3 minuti di ECG dalla fascia Polar H10 e ne mostra l'analisi.
 class EcgTab extends StatefulWidget {
-  const EcgTab({super.key});
+  final Subject subject;
+  const EcgTab({super.key, required this.subject});
 
   @override
   State<EcgTab> createState() => _EcgTabState();
@@ -25,9 +28,36 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   EcgAnalisi? _ris;
   String? _id;
   String? _err;
+  final _storage = Storage();
+  List<EcgSalvato> _salvate = [];
+  EcgSalvato? _vista;
+  bool _appenaSalvata = false;
 
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _carica();
+  }
+
+  Future<void> _carica() async {
+    final l = await _storage.loadEcg(widget.subject.id);
+    if (mounted) setState(() => _salvate = l);
+  }
+
+  Future<void> _elimina(EcgSalvato e) async {
+    if (!await confirmDelete(context, _quando(e.quando))) return;
+    await _storage.deleteEcg(widget.subject.id, e.quando);
+    if (_vista?.quando == e.quando) _vista = null;
+    await _carica();
+  }
+
+  static String _quando(DateTime d) {
+    String z(int v) => v.toString().padLeft(2, '0');
+    return '${z(d.day)}/${z(d.month)}/${d.year} ${z(d.hour)}:${z(d.minute)}';
+  }
 
   @override
   void dispose() {
@@ -72,6 +102,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     _id = d.id;
     _rec = EcgRec((kEcgSecondi * kEcgFs).round());
     _ris = null;
+    _appenaSalvata = false;
     setState(() {
       _err = null;
       _f = _Fase.collega;
@@ -119,6 +150,12 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       _ris = ris;
       _f = (rec != null && rec.n > 0) ? _Fase.fine : _Fase.riposo;
     });
+    if (ris != null) {
+      _storage.addEcg(widget.subject.id, EcgSalvato(DateTime.now(), ris)).then((_) async {
+        _appenaSalvata = true;
+        await _carica();
+      }).catchError((Object _) {});
+    }
   }
 
   String _v(double? v, int d, String u) =>
@@ -197,6 +234,28 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final rec = _rec;
+    final vista = _vista;
+    if (vista != null) {
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        Text('Registrazione del ${_quando(vista.quando)}', style: tt.titleLarge),
+        const SizedBox(height: 12),
+        ..._risultati(vista.ris, tt, cs),
+        const SizedBox(height: 16),
+        Row(children: [
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _vista = null),
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Indietro'),
+          ),
+          const SizedBox(width: 12),
+          TextButton.icon(
+            onPressed: () => _elimina(vista),
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Elimina'),
+          ),
+        ]),
+      ]);
+    }
     final children = <Widget>[
       Text('ECG da fascia Polar', style: tt.titleLarge),
       const SizedBox(height: 8),
@@ -293,6 +352,12 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
                 style: tt.bodyMedium?.copyWith(color: cs.error),
               ));
             } else {
+              if (_appenaSalvata) {
+                children.add(Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text('Analisi salvata nello storico di ${widget.subject.fullName}.', style: tt.bodySmall),
+                ));
+              }
               children.addAll(_risultati(ris, tt, cs));
             }
             children.addAll([
@@ -304,6 +369,31 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
               ),
             ]);
           }
+      }
+    }
+
+    if (_salvate.isNotEmpty && (_f == _Fase.riposo || _f == _Fase.fine)) {
+      children.addAll([
+        const SizedBox(height: 24),
+        Text('Registrazioni salvate', style: tt.titleMedium),
+        const SizedBox(height: 4),
+      ]);
+      for (final e in _salvate) {
+        final r = e.ris;
+        children.add(Card(
+          child: ListTile(
+            leading: const Icon(Icons.monitor_heart_outlined),
+            title: Text(_quando(e.quando)),
+            subtitle: Text(
+                'FC ${r.fc.round()} bpm · QRS ${r.qrs.round()} ms${r.qtcF == null ? '' : ' · QTcF ${r.qtcF!.round()} ms'}'),
+            onTap: () => setState(() => _vista = e),
+            trailing: IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Elimina',
+              onPressed: () => _elimina(e),
+            ),
+          ),
+        ));
       }
     }
 

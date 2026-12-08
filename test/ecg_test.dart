@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -96,6 +97,37 @@ void main() {
       expect((e.rmssd - a.rmssd).abs() < 4, true);
       expect((e.sdnn - a.sdnn).abs() < 5, true);
       expect((e.fc - a.fc).abs() < 1, true);
+    });
+
+    test('salvataggio e ripristino dell\'analisi', () {
+      final j = jsonDecode(jsonEncode(EcgSalvato(DateTime(2026, 12, 8, 20, 5), a).toJson())) as Map<String, dynamic>;
+      final b = EcgSalvato.fromJson(j);
+      expect(b.quando, DateTime(2026, 12, 8, 20, 5));
+      final r = b.ris;
+      expect((r.fc - a.fc).abs() < 1e-9, true);
+      expect(r.media.length, a.media.length);
+      expect(r.iTend, a.iTend);
+      expect(r.pr, a.pr);
+      expect(r.qt, a.qt);
+      expect(r.tPositive, a.tPositive);
+      expect(r.avvisi, a.avvisi);
+      expect(r.sovrapposti.length <= 30, true);
+      expect(r.sovrapposti.first.length, a.sovrapposti.first.length);
+      var d = 0.0;
+      for (var i = 0; i < a.media.length; i++) {
+        d = math.max(d, (a.media[i] - r.media[i]).abs());
+      }
+      expect(d <= 0.05 + 1e-9, true);
+    });
+
+    test('valori assenti o NaN sopravvivono al salvataggio', () {
+      final j = a.toJson();
+      j['rmssd'] = null;
+      j['pr'] = null;
+      j['iPon'] = null;
+      final r = EcgAnalisi.fromJson(jsonDecode(jsonEncode(j)) as Map<String, dynamic>);
+      expect(r.rmssd.isNaN, true);
+      expect(r.pr == null && r.iPon == null, true);
     });
 
     test('segnale capovolto: stessa frequenza e stesse ampiezze', () {
