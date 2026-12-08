@@ -4,10 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:digital_twin/core/ecg.dart';
 import 'package:digital_twin/core/ecg_ref.dart';
+import 'package:digital_twin/core/pacer.dart';
 
 /// ECG sintetico a 130 Hz: onde gaussiane, ritmo di 60 bpm con modulazione
 /// respiratoria a 0,25 Hz (15 atti/min) su RR e su ampiezza di R.
-List<int> sintetico({double secondi = 120, bool invertito = false, bool ectopico = false}) {
+List<int> sintetico({double secondi = 120, bool invertito = false, bool ectopico = false, double fresp = 0.25}) {
   const fs = 130.0;
   final n = (secondi * fs).round();
   final x = List<double>.filled(n, 0);
@@ -21,7 +22,7 @@ List<int> sintetico({double secondi = 120, bool invertito = false, bool ectopico
   }
 
   while (t < secondi - 1) {
-    final mod = math.sin(2 * math.pi * 0.25 * t);
+    final mod = math.sin(2 * math.pi * fresp * t);
     final ar = 1 + 0.1 * mod;
     final i0 = ((t - 0.5) * fs).floor() < 0 ? 0 : ((t - 0.5) * fs).floor();
     final i1 = ((t + 0.7) * fs).ceil() >= n ? n - 1 : ((t + 0.7) * fs).ceil();
@@ -46,6 +47,30 @@ List<int> sintetico({double secondi = 120, bool invertito = false, bool ectopico
 }
 
 void main() {
+  group('pacer del respiro', () {
+    test('livello e fase su un ciclo di 10 s', () {
+      expect(kPacerAtti, 6.0);
+      expect(pacerLivello(0), 0.0);
+      expect((pacerLivello(2.5) - 0.5).abs() < 1e-9, true);
+      expect((pacerLivello(5) - 1.0).abs() < 1e-9, true);
+      expect((pacerLivello(7.5) - 0.5).abs() < 1e-9, true);
+      expect(pacerLivello(10) < 1e-9, true);
+      expect((pacerLivello(12.5) - 0.5).abs() < 1e-9, true);
+      expect(pacerInspira(0), true);
+      expect(pacerInspira(4.99), true);
+      expect(pacerInspira(5), false);
+      expect(pacerInspira(9.99), false);
+      expect(pacerInspira(10), true);
+    });
+    test('respiro in linea entro 1 atto al minuto', () {
+      expect(respiroInLinea(6.0), true);
+      expect(respiroInLinea(6.9), true);
+      expect(respiroInLinea(5.0), true);
+      expect(respiroInLinea(7.2), false);
+      expect(respiroInLinea(null), false);
+    });
+  });
+
   group('soglie del consenso', () {
     test('PR', () {
       expect(ecgRifPr(160)!.fuori, false);
@@ -133,8 +158,9 @@ void main() {
     });
 
     test('salvataggio e ripristino dell\'analisi', () {
-      final j = jsonDecode(jsonEncode(EcgSalvato(DateTime(2026, 12, 8, 20, 5), a).toJson())) as Map<String, dynamic>;
+      final j = jsonDecode(jsonEncode(EcgSalvato(DateTime(2026, 12, 8, 20, 5), a, fasico: true).toJson())) as Map<String, dynamic>;
       final b = EcgSalvato.fromJson(j);
+      expect(b.fasico, true);
       expect(b.quando, DateTime(2026, 12, 8, 20, 5));
       final r = b.ris;
       expect((r.fc - a.fc).abs() < 1e-9, true);
@@ -161,6 +187,15 @@ void main() {
       final r = EcgAnalisi.fromJson(jsonDecode(jsonEncode(j)) as Map<String, dynamic>);
       expect(r.rmssd.isNaN, true);
       expect(r.pr == null && r.iPon == null, true);
+    });
+
+    test('respiro guidato a 6 atti/min riconosciuto con la banda bassa', () {
+      final g = ecgAnalizza(sintetico(secondi: 120, fresp: 0.1), guidato: true)!;
+      expect(g.respRr != null && (g.respRr! - 6).abs() < 1.0, true);
+      expect(g.respR != null && (g.respR! - 6).abs() < 1.0, true);
+      expect(respiroInLinea(g.respRr), true);
+      final corto = ecgAnalizza(sintetico(secondi: 62, fresp: 0.1), guidato: true)!;
+      expect(corto.respRr != null && (corto.respRr! - 6).abs() < 1.5, true);
     });
 
     test('segnale capovolto: stessa frequenza e stesse ampiezze', () {

@@ -211,12 +211,18 @@ class EcgAnalisi {
 class EcgSalvato {
   final DateTime quando;
   final EcgAnalisi ris;
-  const EcgSalvato(this.quando, this.ris);
 
-  Map<String, dynamic> toJson() => {'quando': quando.toIso8601String(), 'ris': ris.toJson()};
+  /// true: registrazione con respiro guidato a 6 atti/min (fasico).
+  final bool fasico;
+  const EcgSalvato(this.quando, this.ris, {this.fasico = false});
 
-  factory EcgSalvato.fromJson(Map<String, dynamic> j) =>
-      EcgSalvato(DateTime.parse(j['quando'] as String), EcgAnalisi.fromJson(j['ris'] as Map<String, dynamic>));
+  Map<String, dynamic> toJson() => {'quando': quando.toIso8601String(), 'ris': ris.toJson(), 'fasico': fasico};
+
+  factory EcgSalvato.fromJson(Map<String, dynamic> j) => EcgSalvato(
+        DateTime.parse(j['quando'] as String),
+        EcgAnalisi.fromJson(j['ris'] as Map<String, dynamic>),
+        fasico: (j['fasico'] as bool?) ?? false,
+      );
 }
 
 // ---------------------------------------------------------------- utilita'
@@ -285,7 +291,8 @@ double _corr(List<double> a, List<double> b, int from, int to) {
 /// irregolare (tempi [t] in secondi, valori [v]). Ricampiona a 4 Hz, toglie
 /// l'andamento lento, finestra di Hann, scansione di Fourier. Null se il picco
 /// non emerge dal resto dello spettro.
-double? _respirazione(List<double> t, List<double> v, {double fmin = 0.15}) {
+double? _respirazione(List<double> t, List<double> v,
+    {double fmin = 0.15, double fmax = 0.60, double lentaS = 12}) {
   if (t.length < 20) return null;
   const fr = 4.0;
   final t0 = t.first, t1 = t.last;
@@ -302,14 +309,14 @@ double? _respirazione(List<double> t, List<double> v, {double fmin = 0.15}) {
     final u = b > a ? (ti - a) / (b - a) : 0.0;
     g[i] = v[j] + (v[j + 1] - v[j]) * u.clamp(0.0, 1.0).toDouble();
   }
-  final lenta = _ma(g, 49);
+  final lenta = _ma(g, (lentaS * fr).round() | 1);
   for (var i = 0; i < m; i++) {
     g[i] -= lenta[i];
     g[i] *= 0.5 - 0.5 * math.cos(2 * math.pi * i / (m - 1));
   }
   final freqs = <double>[];
   final pw = <double>[];
-  for (var f = fmin; f <= 0.60 + 1e-9; f += 0.005) {
+  for (var f = fmin; f <= fmax + 1e-9; f += 0.005) {
     var re = 0.0, im = 0.0;
     for (var i = 0; i < m; i++) {
       final ph = 2 * math.pi * f * i / fr;
@@ -423,7 +430,7 @@ List<int> _lt2019(List<double> rr,
 /// Analizza [uv] (microvolt, campionato a [fs] Hz). Scarta i primi [skipS]
 /// secondi (assestamento del contatto). Null se il tratto utile e' troppo
 /// breve o non ci sono abbastanza battiti.
-EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5}) {
+EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5, bool guidato = false}) {
   final n = uv.length;
   var x = [for (final v in uv) v.toDouble()];
   final s0 = (skipS * fs).round();
@@ -547,7 +554,10 @@ EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5}) {
       vRr.add(rr[i]);
     }
   }
-  final respRr = _respirazione(tRr, vRr);
+  // Con respiro guidato a 6 atti/min (0,1 Hz) la banda di ricerca scende e il filtro dell'andamento lento si allarga.
+  final respRr = guidato
+      ? _respirazione(tRr, vRr, fmin: 0.05, fmax: 0.30, lentaS: 40)
+      : _respirazione(tRr, vRr);
 
   // 4. Battito medio: segmenti allineati su R (sovracampionati), baseline
   // lineare tra i tratti isoelettrici (60 ms prima di R) di due battiti.
@@ -607,7 +617,9 @@ EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5}) {
   for (var j = 0; j < nn; j++) {
     media[j] /= keep.length;
   }
-  final respR = _respirazione([for (final i in keep) tAmp[i]], [for (final i in keep) ampR[i]]);
+  final respR = guidato
+      ? _respirazione([for (final i in keep) tAmp[i]], [for (final i in keep) ampR[i]], fmin: 0.05, fmax: 0.30, lentaS: 40)
+      : _respirazione([for (final i in keep) tAmp[i]], [for (final i in keep) ampR[i]]);
 
   // 5. Punti caratteristici sul battito medio (pendenza in uV/s).
   final s = _ma(media, 5);
