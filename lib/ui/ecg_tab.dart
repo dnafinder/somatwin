@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/ecg.dart';
 import '../core/ecg_rec.dart';
 import '../ecg_source.dart';
-import '../share_file.dart';
 
 enum _Fase { riposo, cerca, collega, registra, fine }
 
-/// Registra 3 minuti di ECG dalla fascia Polar H10 e li salva in CSV.
+/// Registra 3 minuti di ECG dalla fascia Polar H10 e ne mostra l'analisi.
 class EcgTab extends StatefulWidget {
   const EcgTab({super.key});
 
@@ -22,9 +22,9 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   StreamSubscription<EcgDev>? _scan;
   StreamSubscription<EcgChunk>? _sub;
   EcgRec? _rec;
+  EcgAnalisi? _ris;
   String? _id;
   String? _err;
-  DateTime? _t0;
 
   @override
   bool get wantKeepAlive => true;
@@ -71,6 +71,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     _scan?.cancel();
     _id = d.id;
     _rec = EcgRec((kEcgSecondi * kEcgFs).round());
+    _ris = null;
     setState(() {
       _err = null;
       _f = _Fase.collega;
@@ -79,7 +80,6 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       if (!mounted) return;
       final rec = _rec!;
       rec.add(c);
-      _t0 ??= DateTime.now();
       if (rec.done) {
         _chiudi(null);
       } else {
@@ -106,16 +106,81 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     }
     if (!mounted) return;
     final rec = _rec;
+    EcgAnalisi? ris;
+    if (rec != null && rec.n > 0) {
+      try {
+        ris = ecgAnalizza(rec.uv, fs: kEcgFs);
+      } catch (_) {
+        ris = null;
+      }
+    }
     setState(() {
       _err = errore;
+      _ris = ris;
       _f = (rec != null && rec.n > 0) ? _Fase.fine : _Fase.riposo;
     });
   }
 
-  Future<void> _salva() async {
-    final rec = _rec;
-    if (rec == null) return;
-    await shareTextFile(ecgFileName(_t0 ?? DateTime.now()), 'text/csv', rec.toCsv());
+  String _v(double? v, int d, String u) =>
+      (v == null || v.isNaN) ? 'non misurato' : '${v.toStringAsFixed(d)} $u';
+
+  Widget _riga(String k, String v, TextTheme tt) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 5, child: Text(k, style: tt.bodyMedium)),
+          Expanded(flex: 4, child: Text(v, style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600))),
+        ]),
+      );
+
+  List<Widget> _risultati(EcgAnalisi a, TextTheme tt, ColorScheme cs) {
+    final w = <Widget>[];
+    for (final m in a.avvisi) {
+      w.add(Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(m, style: tt.bodyMedium?.copyWith(color: cs.error)),
+      ));
+    }
+    w.addAll([
+      Text('Battito medio', style: tt.titleMedium),
+      const SizedBox(height: 4),
+      Text(
+        'Media di ${a.battitiMedia} battiti allineati su R. Blu: onda P. Verde: inizio e fine del QRS. Rosso: onda T.',
+        style: tt.bodySmall,
+      ),
+      const SizedBox(height: 8),
+      SizedBox(
+        height: 230,
+        width: double.infinity,
+        child: CustomPaint(painter: _BeatPainter(a, cs.onSurface, cs.outlineVariant)),
+      ),
+      const SizedBox(height: 16),
+      Text('Ritmo e variabilità', style: tt.titleMedium),
+      _riga('Frequenza cardiaca', '${a.fc.round()} bpm (${a.fcQ1.round()}–${a.fcQ3.round()})', tt),
+      _riga('RMSSD', _v(a.rmssd, 0, 'ms'), tt),
+      _riga('SDNN', _v(a.sdnn, 0, 'ms'), tt),
+      _riga('pNN50', _v(a.pnn50, 1, '%'), tt),
+      _riga('Respiro (dal ritmo)', _v(a.respRr, 1, 'atti/min'), tt),
+      _riga('Respiro (dall\'ampiezza di R)', _v(a.respR, 1, 'atti/min'), tt),
+      _riga('Battiti analizzati', '${a.battiti} su ${a.durataS.round()} s', tt),
+      const SizedBox(height: 12),
+      Text('Intervalli e ampiezze', style: tt.titleMedium),
+      _riga('PR', _v(a.pr, 0, 'ms'), tt),
+      _riga('QRS', _v(a.qrs, 0, 'ms'), tt),
+      _riga('QT (indicativo)', _v(a.qt, 0, 'ms'), tt),
+      _riga('QTc Bazett', _v(a.qtcB, 0, 'ms'), tt),
+      _riga('QTc Fridericia', _v(a.qtcF, 0, 'ms'), tt),
+      _riga('Onda R', _v(a.ampR, 0, 'µV'), tt),
+      _riga('Onda P', _v(a.ampP, 0, 'µV'), tt),
+      _riga('Onda T', _v(a.ampT, 0, 'µV'), tt),
+      const SizedBox(height: 8),
+      Text(
+        'Una sola derivazione a 130 Hz: gli intervalli hanno un\'incertezza di qualche millisecondo. '
+        'La fine dell\'onda T è il punto meno stabile, quindi QT e QTc vanno letti come indicativi. '
+        'Il respiro dal ritmo e quello dall\'ampiezza di R non sempre coincidono.',
+        style: tt.bodySmall,
+      ),
+    ]);
+    return w;
   }
 
   @override
@@ -128,7 +193,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       Text('ECG da fascia Polar', style: tt.titleLarge),
       const SizedBox(height: 8),
       Text(
-        'Registra 3 minuti di ECG grezzo (130 Hz) e lo salva in CSV. '
+        'Registra 3 minuti di ECG (130 Hz) e ne ricava battito medio, intervalli, ampiezze, respiro e variabilità. '
         'Fascia umida e ben aderente, seduto, fermo, respiro spontaneo. '
         'Chiudi Elite HRV e Polar Beat: la fascia parla con una sola app alla volta. '
         'Tieni lo schermo acceso e l\'app aperta per tutta la registrazione.',
@@ -205,34 +270,30 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
           }
         case _Fase.fine:
           if (rec != null) {
-            final tot = rec.seconds;
-            final intera = rec.done;
+            final ris = _ris;
+            children.add(Text(
+              rec.done
+                  ? 'Registrazione completa: ${rec.seconds.toStringAsFixed(0)} s.'
+                  : 'Registrazione parziale: ${rec.seconds.toStringAsFixed(0)} s su $kEcgSecondi.',
+              style: tt.titleMedium,
+            ));
+            children.add(const SizedBox(height: 12));
+            if (ris == null) {
+              children.add(Text(
+                'Non riesco a ricavare un battito medio affidabile: registrazione troppo breve o troppo rumorosa. '
+                'Controlla il contatto della fascia e riprova da fermo.',
+                style: tt.bodyMedium?.copyWith(color: cs.error),
+              ));
+            } else {
+              children.addAll(_risultati(ris, tt, cs));
+            }
             children.addAll([
-              Text(
-                intera
-                    ? 'Registrazione completa: ${rec.n} campioni, ${tot.toStringAsFixed(1)} s.'
-                    : 'Registrazione parziale: ${rec.n} campioni, ${tot.toStringAsFixed(1)} s su $kEcgSecondi.',
-                style: tt.titleMedium,
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: _cerca,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Nuova registrazione'),
               ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 160,
-                width: double.infinity,
-                child: CustomPaint(painter: _TracePainter(rec.uv, cs.primary, cs.outlineVariant)),
-              ),
-              const SizedBox(height: 12),
-              Wrap(spacing: 12, runSpacing: 8, children: [
-                FilledButton.icon(
-                  onPressed: _salva,
-                  icon: const Icon(Icons.ios_share),
-                  label: const Text('Salva il CSV'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _cerca,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Nuova registrazione'),
-                ),
-              ]),
             ]);
           }
       }
@@ -302,4 +363,85 @@ class _TracePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TracePainter old) => true;
+}
+
+/// Battito medio con i punti caratteristici.
+class _BeatPainter extends CustomPainter {
+  final EcgAnalisi a;
+  final Color ink;
+  final Color grid;
+  _BeatPainter(this.a, this.ink, this.grid);
+
+  static const Color _cP = Color(0xFF3E8EDE);
+  static const Color _cQ = Color(0xFF3CB043);
+  static const Color _cT = Color(0xFFD9534F);
+
+  void _label(Canvas c, String t, Color col, double x, double y) {
+    final tp = TextPainter(
+      text: TextSpan(text: t, style: TextStyle(color: col, fontSize: 11)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(c, Offset(x - tp.width / 2, y));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final m = a.media;
+    if (m.length < 10) return;
+    const padL = 36.0, padB = 18.0, padT = 14.0;
+    final w = size.width - padL - 4;
+    final h = size.height - padB - padT;
+    var lo = m[0], hi = m[0];
+    for (final v in m) {
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    final span = (hi - lo) < 100 ? 100.0 : (hi - lo);
+    double xp(int i) => padL + i / (m.length - 1) * w;
+    double yp(double v) => padT + (hi - v) / span * h;
+    final g = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    canvas.drawLine(Offset(padL, yp(0)), Offset(padL + w, yp(0)), g);
+    // asse del tempo: ogni 100 ms da R
+    for (var ms = -300; ms <= 500; ms += 100) {
+      final i = a.iR + (ms / 1000 * a.mediaFs).round();
+      if (i < 0 || i >= m.length) continue;
+      canvas.drawLine(Offset(xp(i), padT), Offset(xp(i), padT + h), Paint()..color = grid..strokeWidth = 0.5);
+      if (ms % 200 == 0 || ms == 500) _label(canvas, '$ms', ink, xp(i), padT + h + 2);
+    }
+    _label(canvas, '${hi.round()} µV', ink, 20, padT - 12);
+    _label(canvas, '${lo.round()}', ink, 14, padT + h - 12);
+    void vline(int? i, Color col, String t) {
+      if (i == null || i < 0 || i >= m.length) return;
+      canvas.drawLine(Offset(xp(i), padT), Offset(xp(i), padT + h), Paint()..color = col..strokeWidth = 1.2);
+      _label(canvas, t, col, xp(i), padT - 12);
+    }
+
+    vline(a.iPon, _cP, 'P');
+    vline(a.iPpk, _cP, '');
+    vline(a.iQon, _cQ, 'Q');
+    vline(a.iJ, _cQ, 'J');
+    vline(a.iTpk, _cT, 'T');
+    vline(a.iTend, _cT, 'fine T');
+    final path = Path();
+    for (var i = 0; i < m.length; i++) {
+      final x = xp(i), y = yp(m[i]);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _BeatPainter old) => old.a != a;
 }

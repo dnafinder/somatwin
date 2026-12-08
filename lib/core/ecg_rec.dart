@@ -57,21 +57,4 @@ class EcgRec {
     }
     return k / (uv.length - from);
   }
-
-  /// Stesso formato del file del Logix Pulse: `timestamp_ns,microvolts`.
-  String toCsv() {
-    final b = StringBuffer('timestamp_ns,microvolts\n');
-    for (var i = 0; i < uv.length; i++) {
-      b
-        ..write(ts[i])
-        ..write(',')
-        ..writeln(uv[i]);
-    }
-    return b.toString();
-  }
-}
-
-String ecgFileName(DateTime d) {
-  String two(int v) => v.toString().padLeft(2, '0');
-  return 'ecg_${d.year}-${two(d.month)}-${two(d.day)}_${two(d.hour)}-${two(d.minute)}-${two(d.second)}.csv';
 }

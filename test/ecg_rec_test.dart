@@ -29,12 +29,6 @@ void main() {
       expect(r.ts.length, r.uv.length);
     });
 
-    test('CSV come quello del Logix Pulse', () {
-      final r = EcgRec(5);
-      r.add(EcgChunk([1000, 2000], [-12, 345]));
-      expect(r.toCsv(), 'timestamp_ns,microvolts\n1000,-12\n2000,345\n');
-    });
-
     test('segnale saturo negli ultimi campioni', () {
       final r = EcgRec(1000);
       r.add(EcgChunk(List.filled(100, 0), List.filled(100, 19930)));
@@ -45,8 +39,5 @@ void main() {
       expect(EcgRec(5).saturatedShare(10), 0.0);
     });
 
-    test('nome del file', () {
-      expect(ecgFileName(DateTime(2026, 12, 8, 7, 5, 9)), 'ecg_2026-12-08_07-05-09.csv');
-    });
   });
 }

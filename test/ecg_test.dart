@@ -1,0 +1,87 @@
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:digital_twin/core/ecg.dart';
+
+/// ECG sintetico a 130 Hz: onde gaussiane, ritmo di 60 bpm con modulazione
+/// respiratoria a 0,25 Hz (15 atti/min) su RR e su ampiezza di R.
+List<int> sintetico({double secondi = 120, bool invertito = false}) {
+  const fs = 130.0;
+  final n = (secondi * fs).round();
+  final x = List<double>.filled(n, 0);
+  double g(double t, double c, double s, double a) => a * math.exp(-0.5 * math.pow((t - c) / s, 2));
+  var t = 0.8;
+  var seed = 12345;
+  double rnd() {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff - 0.5;
+  }
+
+  while (t < secondi - 1) {
+    final mod = math.sin(2 * math.pi * 0.25 * t);
+    final ar = 1 + 0.1 * mod;
+    final i0 = ((t - 0.5) * fs).floor() < 0 ? 0 : ((t - 0.5) * fs).floor();
+    final i1 = ((t + 0.7) * fs).ceil() >= n ? n - 1 : ((t + 0.7) * fs).ceil();
+    for (var i = i0; i <= i1; i++) {
+      final u = i / fs - t;
+      x[i] += g(u, -0.16, 0.025, 60) +
+          g(u, -0.022, 0.006, -80) +
+          g(u, 0, 0.010, 800 * ar) +
+          g(u, 0.025, 0.008, -200) +
+          g(u, 0.26, 0.045, 250);
+    }
+    t += 1.0 + 0.06 * mod;
+  }
+  return [for (var i = 0; i < n; i++) ((x[i] + 10 * rnd() + 30 * math.sin(2 * math.pi * 0.2 * i / fs)) * (invertito ? -1 : 1)).round()];
+}
+
+void main() {
+  group('analisi ECG', () {
+    final a = ecgAnalizza(sintetico())!;
+
+    test('frequenza e battiti', () {
+      expect((a.fc - 60).abs() < 2, true);
+      expect(a.battiti >= 110 && a.battiti <= 120, true);
+      expect(a.battitiMedia > 90, true);
+    });
+
+    test('respirazione a 15 atti/min dal ritmo e dall\'ampiezza di R', () {
+      expect(a.respRr != null && (a.respRr! - 15).abs() < 1.5, true);
+      expect(a.respR != null && (a.respR! - 15).abs() < 1.5, true);
+    });
+
+    test('intervalli e ampiezze nell\'ordine di grandezza atteso', () {
+      expect(a.pr != null && a.pr! > 120 && a.pr! < 220, true);
+      expect(a.qrs > 50 && a.qrs < 120, true);
+      expect(a.qt != null && a.qt! > 250 && a.qt! < 450, true);
+      expect(a.ampR! > 600 && a.ampR! < 900, true);
+      expect(a.ampT! > 150 && a.ampT! < 300, true);
+      expect(a.ampP! > 30 && a.ampP! < 90, true);
+    });
+
+    test('ordine dei punti sul battito medio', () {
+      expect(a.iPon! < a.iPpk!, true);
+      expect(a.iPpk! < a.iQon!, true);
+      expect(a.iQon! < a.iR, true);
+      expect(a.iR < a.iJ!, true);
+      expect(a.iJ! < a.iTpk!, true);
+      expect(a.iTpk! < a.iTend!, true);
+    });
+
+    test('variabilita\' coerente con la modulazione', () {
+      expect(a.rmssd > 10 && a.rmssd < 100, true);
+      expect(a.sdnn > 20 && a.sdnn < 100, true);
+    });
+
+    test('segnale capovolto: stessa frequenza e stesse ampiezze', () {
+      final b = ecgAnalizza(sintetico(invertito: true))!;
+      expect((b.fc - a.fc).abs() < 0.5, true);
+      expect((b.ampR! - a.ampR!).abs() < 30, true);
+    });
+
+    test('registrazione troppo breve o piatta: nessuna analisi', () {
+      expect(ecgAnalizza(sintetico(secondi: 15)) == null, true);
+      expect(ecgAnalizza(List<int>.filled(130 * 60, 0)) == null, true);
+    });
+  });
+}
