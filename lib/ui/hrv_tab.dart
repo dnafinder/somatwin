@@ -165,7 +165,6 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
   HrvProfile? _prof;
   VossResult? _voss;
   String? _vossWhy;
-  List<HrvReading> _all = const [];
   List<HrvPoint> _hist = const [];
   bool _loading = true, _busy = false;
 
@@ -178,14 +177,41 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     _load();
   }
 
+  List<HrvPair> _pairs = const [];
+  int _sel = -1;
+
   Future<void> _load() async {
-    final (t, p) = await _storage.loadHrv(widget.subject.id);
-    _ton = t;
-    _fas = p;
+    _pairs = await _storage.loadHrvPairs(widget.subject.id);
+    _sel = _pairs.isEmpty ? -1 : _pairs.length - 1;
+    _applySel();
     _hist = await _storage.loadHrvHistory(widget.subject.id);
     await _compute();
     if (mounted) setState(() => _loading = false);
   }
+
+  void _applySel() {
+    if (_sel >= 0 && _sel < _pairs.length) {
+      _ton = _pairs[_sel].ton;
+      _fas = _pairs[_sel].fas;
+    } else {
+      _ton = null;
+      _fas = null;
+    }
+  }
+
+  Future<void> _select(int i) async {
+    setState(() {
+      _sel = i;
+      _busy = true;
+    });
+    _applySel();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await _compute();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  String _pairLabel(HrvPair p) =>
+      '${_dt(p.start)} · tonico ${p.ton == null ? '-' : _dur(p.ton!.durataS)}${p.fas == null ? '' : ' · fasico ${_dur(p.fas!.durataS)}'}';
 
   void _say(String m) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -220,35 +246,57 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     try {
       final bytes = await f.readAsBytes();
       final all = hrvReadExport(bytes, fileName: f.name);
-      _all = all;
-      final pair = hrvProposePair(all);
-      HrvReading? t, p;
-      if (pair != null && all.length >= 2) {
-        t = pair.$1;
-        p = pair.$2;
+      final found = hrvFindPairs(all);
+      var chosen = <HrvPair>[];
+      var replaceCurrent = false;
+      if (all.length >= 2 && found.length == 1 && all.length <= 2) {
+        chosen = found;
+      } else if (all.length >= 2 && found.isNotEmpty) {
+        if (!mounted) return;
+        final r = await _choosePairs(found);
+        if (r == null) return;
+        if (r.isEmpty) {
+          final c = await _choose(all);
+          if (c == null || (c.$1 == null && c.$2 == null)) return;
+          chosen = [HrvPair(c.$1, c.$2)];
+        } else {
+          chosen = r;
+        }
       } else {
         if (!mounted) return;
-        final choice = await _choose(all);
-        if (choice == null) return;
-        t = choice.$1;
-        p = choice.$2;
+        final c = await _choose(all);
+        if (c == null) return;
+        var t = c.$1, p = c.$2;
+        // un solo file importato: l'altra lettura della sessione mostrata resta
+        if (all.length == 1 && _sel >= 0) {
+          if (t == null || p == null) replaceCurrent = true;
+          t ??= _ton;
+          p ??= _fas;
+        }
+        if (t == null && p == null) {
+          if (mounted) _say('Nessuna lettura scelta.');
+          return;
+        }
+        chosen = [HrvPair(t, p)];
       }
-      // un solo file importato: l'altra lettura già salvata resta
-      if (all.length == 1) {
-        t ??= _ton;
-        p ??= _fas;
-      }
-      if (t == null && p == null) {
-        if (mounted) _say('Nessuna lettura scelta.');
-        return;
-      }
-      _ton = t;
-      _fas = p;
-      await _storage.saveHrv(widget.subject.id, t, p);
+      final cur = [..._pairs];
+      if (replaceCurrent && _sel >= 0 && _sel < cur.length) cur.removeAt(_sel);
+      _pairs = hrvMergePairs(cur, chosen);
+      final newest = chosen.reduce((a, b) {
+        final x = a.start, y = b.start;
+        return (x != null && y != null && y.isAfter(x)) ? b : a;
+      });
+      _sel = _pairs.indexWhere((q) => q.key == newest.key);
+      if (_sel < 0) _sel = _pairs.length - 1;
+      _applySel();
+      await _storage.saveHrvPairs(widget.subject.id, _pairs);
       await _addHistory(all);
       await Future<void>.delayed(const Duration(milliseconds: 30));
       await _compute();
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        if (chosen.length > 1) _say('${chosen.length} sessioni importate; è mostrata la più recente.');
+      }
     } on HrvImportException catch (e) {
       if (mounted) _say(e.message);
     } catch (e) {
@@ -258,18 +306,47 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     }
   }
 
-  Future<void> _change() async {
-    if (_all.isEmpty) return;
-    final choice = await _choose(_all);
-    if (choice == null) return;
-    setState(() => _busy = true);
-    _ton = choice.$1;
-    _fas = choice.$2;
-    await _storage.saveHrv(widget.subject.id, _ton, _fas);
-    await _addHistory([if (_ton != null) _ton!]);
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-    await _compute();
-    if (mounted) setState(() => _busy = false);
+  /// Scelta delle sessioni da importare dall'export. Lista vuota: l'utente vuole scegliere le letture a mano. Null: annullato.
+  Future<List<HrvPair>?> _choosePairs(List<HrvPair> found) {
+    final order = [for (var i = found.length - 1; i >= 0 && i >= found.length - 60; i--) i];
+    final sel = <int>{found.length - 1};
+    return showDialog<List<HrvPair>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
+        return AlertDialog(
+          title: const Text('Quali sessioni importare?'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(shrinkWrap: true, children: [
+              const Text('Ogni voce è un tonico con il fasico che lo segue. Puoi sceglierne più d\'una.'),
+              for (final i in order)
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: sel.contains(i),
+                  title: Text(_pairLabel(found[i])),
+                  onChanged: (v) => setD(() {
+                    if (v == true) {
+                      sel.add(i);
+                    } else {
+                      sel.remove(i);
+                    }
+                  }),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Annulla')),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(<HrvPair>[]), child: const Text('A mano')),
+            TextButton(
+              onPressed: sel.isEmpty ? null : () => Navigator.of(ctx).pop([for (final i in sel.toList()..sort()) found[i]]),
+              child: Text(sel.length > 1 ? 'Importa (${sel.length})' : 'Importa'),
+            ),
+          ],
+        );
+      }),
+    );
   }
 
   /// Aggiunge allo storico le letture da tonico (almeno 270 s, con ora di inizio nota).
@@ -337,30 +414,74 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
   }
 
   Future<void> _remove() async {
-    final ok = await showDialog<bool>(
+    if (_pairs.isEmpty) return;
+    final order = [for (var i = _pairs.length - 1; i >= 0; i--) i];
+    final sel = <int>{if (_sel >= 0) _sel};
+    final del = await showDialog<Set<int>>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Eliminare i dati HRV?'),
-        content: const Text('Le letture scelte per questo soggetto vengono cancellate dal dispositivo.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Annulla')),
-          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Elimina')),
-        ],
-      ),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
+        return AlertDialog(
+          title: const Text('Quali sessioni eliminare?'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(shrinkWrap: true, children: [
+              const Text('Le sessioni scelte vengono cancellate dal dispositivo, con il loro punto nello storico.'),
+              for (final i in order)
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: sel.contains(i),
+                  title: Text(_pairLabel(_pairs[i])),
+                  onChanged: (v) => setD(() {
+                    if (v == true) {
+                      sel.add(i);
+                    } else {
+                      sel.remove(i);
+                    }
+                  }),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Annulla')),
+            TextButton(
+              onPressed: () => setD(() {
+                if (sel.length == _pairs.length) {
+                  sel.clear();
+                } else {
+                  sel.addAll(order);
+                }
+              }),
+              child: Text(sel.length == _pairs.length ? 'Nessuna' : 'Tutte'),
+            ),
+            TextButton(
+              onPressed: sel.isEmpty ? null : () => Navigator.of(ctx).pop(Set<int>.of(sel)),
+              child: Text('Elimina (${sel.length})'),
+            ),
+          ],
+        );
+      }),
     );
-    if (ok != true) return;
-    await _storage.deleteHrv(widget.subject.id);
+    if (del == null || del.isEmpty) return;
+    final starts = <DateTime>{for (final i in del) if (_pairs[i].ton?.start != null) _pairs[i].ton!.start!};
+    final keep = [for (var i = 0; i < _pairs.length; i++) if (!del.contains(i)) _pairs[i]];
+    _pairs = keep;
+    if (keep.isEmpty) {
+      await _storage.deleteHrv(widget.subject.id);
+    } else {
+      await _storage.saveHrvPairs(widget.subject.id, keep);
+      _hist = [for (final q in _hist) if (!starts.contains(q.start)) q];
+      await _storage.saveHrvHistory(widget.subject.id, _hist);
+    }
+    _sel = keep.isEmpty ? -1 : keep.length - 1;
+    _applySel();
+    _aT = null;
+    _aP = null;
+    await _compute();
     if (!mounted) return;
     setState(() {
-      _ton = null;
-      _fas = null;
-      _aT = null;
-      _aP = null;
-      _ovl = null;
-      _prof = null;
-      _voss = null;
-      _all = const [];
-      _hist = const [];
+      if (keep.isEmpty) _hist = const [];
     });
   }
 
@@ -376,6 +497,19 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
       children: [
+        if (_pairs.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: DropdownButton<int>(
+              isExpanded: true,
+              value: _sel < 0 ? null : _sel,
+              items: [
+                for (var i = _pairs.length - 1; i >= 0; i--)
+                  DropdownMenuItem<int>(value: i, child: Text(_pairLabel(_pairs[i]), overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: _busy ? null : (v) => v == null ? null : _select(v),
+            ),
+          ),
         _header(t, p, tt),
         if (t != null) ..._readingSection('Tonico', t, 'tonico', tt),
         if (p != null) ..._readingSection('Fasico', p, 'fasico', tt),
@@ -389,16 +523,10 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
             icon: const Icon(Icons.upload_file),
             label: const Text('Importa export'),
           ),
-          if (_all.length > 1)
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _change,
-              icon: const Icon(Icons.swap_horiz),
-              label: const Text('Cambia letture'),
-            ),
           OutlinedButton.icon(
             onPressed: _busy ? null : _remove,
             icon: const Icon(Icons.delete_outline),
-            label: const Text('Elimina i dati'),
+            label: const Text('Elimina sessioni'),
           ),
         ]),
         const SizedBox(height: 16),

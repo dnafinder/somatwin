@@ -212,4 +212,38 @@ void main() {
       _close('kde2 somma', s, 0.00021632648477594302);
     });
   });
+
+  group('sessioni multiple', () {
+    HrvReading rd(String name, DateTime? st, int beats) => HrvReading(name, st, List<double>.filled(beats, 1000));
+    test('hrvFindPairs abbina tonico e fasico e lascia i tonici soli', () {
+      final all = [
+        rd('a', DateTime(2026, 12, 1, 8, 0, 0), 300),
+        rd('b', DateTime(2026, 12, 1, 8, 7, 0), 70),
+        rd('c', DateTime(2026, 12, 2, 8, 0, 0), 300),
+        rd('d', DateTime(2026, 12, 2, 8, 30, 0), 120),
+        rd('e', DateTime(2026, 12, 3, 8, 0, 0), 300),
+        rd('f', DateTime(2026, 12, 3, 8, 6, 0), 40),
+        rd('g', DateTime(2026, 12, 4, 8, 0, 0), 300),
+        rd('h', DateTime(2026, 12, 4, 8, 5, 30), 90),
+      ];
+      final p = hrvFindPairs(all);
+      expect(p.length, 4);
+      expect(p[0].ton!.name, 'a');
+      expect(p[0].fas!.name, 'b');
+      expect(p[1].ton!.name, 'c');
+      expect(p[1].fas == null, true); // il fasico parte 30 minuti dopo: non è abbinato
+      expect(p[2].ton!.name, 'e');
+      expect(p[2].fas == null, true); // fasico troppo corto
+      expect(p[3].fas!.name, 'h');
+    });
+    test('hrvMergePairs sostituisce la stessa sessione e ordina', () {
+      final a = HrvPair(rd('a', DateTime(2026, 12, 1, 8), 300), null);
+      final b = HrvPair(rd('b', DateTime(2026, 12, 2, 8), 300), null);
+      final a2 = HrvPair(rd('a', DateTime(2026, 12, 1, 8), 300), null);
+      final m = hrvMergePairs([b], [a, a2]);
+      expect(m.length, 2);
+      expect(m[0].ton!.name, 'a');
+      expect(m[1].ton!.name, 'b');
+    });
+  });
 }

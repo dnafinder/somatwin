@@ -298,3 +298,56 @@ Uint8List inflate(Uint8List src, [int sizeHint = 0]) {
   if (t.start != null && p.start != null && p.start!.isBefore(t.start!)) return null;
   return (t, p);
 }
+
+/// Una sessione: tonico e fasico (uno dei due può mancare).
+class HrvPair {
+  final HrvReading? ton, fas;
+  const HrvPair(this.ton, this.fas);
+  DateTime? get start => ton?.start ?? fas?.start;
+
+  /// Identità della sessione: le ore di inizio (o i nomi dei file) delle due letture.
+  String get key => '${(ton?.start ?? ton?.name) ?? '-'}|${(fas?.start ?? fas?.name) ?? '-'}';
+}
+
+/// Tutte le sessioni riconoscibili in un export, dalla più vecchia: ogni lettura di circa 300 s è un tonico,
+/// e la lettura seguente di almeno 60 s, partita entro 15 minuti dalla fine del tonico, è il suo fasico.
+/// Un tonico senza fasico vicino resta da solo. Le letture che non rientrano non sono proposte (si scelgono a mano).
+List<HrvPair> hrvFindPairs(List<HrvReading> all) {
+  final out = <HrvPair>[];
+  var i = 0;
+  while (i < all.length) {
+    final t = all[i];
+    if (t.durataS < 270 || t.durataS > 330) {
+      i++;
+      continue;
+    }
+    HrvReading? f;
+    if (i + 1 < all.length) {
+      final c = all[i + 1];
+      var ok = c.durataS >= 60;
+      if (ok && t.end != null && c.start != null) {
+        final gap = c.start!.difference(t.end!).inMinutes;
+        ok = gap >= -1 && gap <= 15;
+      }
+      if (ok) f = c;
+    }
+    out.add(HrvPair(t, f));
+    i += f == null ? 1 : 2;
+  }
+  return out;
+}
+
+/// Aggiunge [add] a [cur]; una sessione con la stessa identità sostituisce quella già presente. Ordine dalla più vecchia.
+List<HrvPair> hrvMergePairs(List<HrvPair> cur, List<HrvPair> add) {
+  final m = <String, HrvPair>{for (final p in cur) p.key: p};
+  for (final p in add) {
+    m[p.key] = p;
+  }
+  final out = m.values.toList();
+  out.sort((a, b) {
+    final x = a.start, y = b.start;
+    if (x == null || y == null) return 0;
+    return x.compareTo(y);
+  });
+  return out;
+}

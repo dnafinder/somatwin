@@ -207,45 +207,62 @@ class Storage {
   }
 
   static String _hrvKey(String subjectId) => 'hrv_v1_$subjectId';
+  static String _hrvPairsKey(String subjectId) => 'hrv_v2_$subjectId';
 
-  /// Letture HRV scelte per il soggetto: (tonico, fasico), ciascuna può mancare.
-  Future<(HrvReading?, HrvReading?)> loadHrv(String subjectId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_hrvKey(subjectId));
-    if (raw == null) return (null, null);
-    try {
-      final j = jsonDecode(raw) as Map<String, dynamic>;
-      HrvReading? one(String k) {
-        final m = j[k] as Map<String, dynamic>?;
-        if (m == null) return null;
-        return HrvReading(
-          m['name'] as String,
-          m['start'] == null ? null : DateTime.parse(m['start'] as String),
-          [for (final v in m['rr'] as List) (v as num).toDouble()],
-        );
-      }
+  static Map<String, dynamic>? _hrvOne(HrvReading? r) => r == null
+      ? null
+      : {
+          'name': r.name,
+          'start': r.start?.toIso8601String(),
+          'rr': [for (final v in r.rr) v == v.roundToDouble() ? v.toInt() : v],
+        };
 
-      return (one('tonico'), one('fasico'));
-    } catch (_) {
-      return (null, null);
-    }
+  static HrvReading? _hrvRead(dynamic j) {
+    if (j == null) return null;
+    final m = j as Map<String, dynamic>;
+    return HrvReading(
+      m['name'] as String,
+      m['start'] == null ? null : DateTime.parse(m['start'] as String),
+      [for (final v in m['rr'] as List) (v as num).toDouble()],
+    );
   }
 
-  Future<void> saveHrv(String subjectId, HrvReading? tonico, HrvReading? fasico) async {
+  /// Sessioni HRV salvate per il soggetto (tonico e fasico), dalla più vecchia. Legge anche il formato precedente, con una sola coppia.
+  Future<List<HrvPair>> loadHrvPairs(String subjectId) async {
     final prefs = await SharedPreferences.getInstance();
-    Map<String, dynamic>? one(HrvReading? r) => r == null
-        ? null
-        : {
-            'name': r.name,
-            'start': r.start?.toIso8601String(),
-            'rr': [for (final v in r.rr) v == v.roundToDouble() ? v.toInt() : v],
-          };
-    await prefs.setString(_hrvKey(subjectId), jsonEncode({'tonico': one(tonico), 'fasico': one(fasico)}));
+    try {
+      final raw = prefs.getString(_hrvPairsKey(subjectId));
+      if (raw != null) {
+        return [
+          for (final j in jsonDecode(raw) as List)
+            HrvPair(_hrvRead((j as Map<String, dynamic>)['tonico']), _hrvRead(j['fasico'])),
+        ];
+      }
+      final old = prefs.getString(_hrvKey(subjectId));
+      if (old != null) {
+        final j = jsonDecode(old) as Map<String, dynamic>;
+        final p = HrvPair(_hrvRead(j['tonico']), _hrvRead(j['fasico']));
+        if (p.ton != null || p.fas != null) return [p];
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<void> saveHrvPairs(String subjectId, List<HrvPair> pairs) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (pairs.isEmpty) {
+      await prefs.remove(_hrvPairsKey(subjectId));
+    } else {
+      await prefs.setString(
+          _hrvPairsKey(subjectId), jsonEncode([for (final p in pairs) {'tonico': _hrvOne(p.ton), 'fasico': _hrvOne(p.fas)}]));
+    }
+    await prefs.remove(_hrvKey(subjectId)); // formato precedente, ormai migrato
   }
 
   Future<void> deleteHrv(String subjectId) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_hrvKey(subjectId));
+    await prefs.remove(_hrvPairsKey(subjectId));
     await prefs.remove(_hrvHistKey(subjectId));
   }
 
