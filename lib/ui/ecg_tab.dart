@@ -51,6 +51,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   int _durFas = 120;
   _Modo _modoRec = _Modo.tonico;
   int _durRec = kEcgSecondi;
+  ({String id, String name})? _fascia;
 
   @override
   bool get wantKeepAlive => true;
@@ -59,6 +60,9 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   void initState() {
     super.initState();
     _carica();
+    _storage.loadFascia().then((f) {
+      if (mounted) setState(() => _fascia = f);
+    });
   }
 
   Future<void> _carica() async {
@@ -253,6 +257,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   void _avvia(EcgDev d) {
     _scan?.cancel();
     _id = d.id;
+    _storage.saveFascia(d.id, d.name);
+    _fascia = (id: d.id, name: d.name);
     _modoRec = _modo;
     _durRec = switch (_modo) {
       _Modo.tonico => kEcgSecondi,
@@ -516,11 +522,24 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
               ),
             ],
             const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _cerca,
-              icon: const Icon(Icons.bluetooth_searching),
-              label: const Text('Cerca la fascia'),
-            ),
+            if (_fascia != null) ...[
+              FilledButton.icon(
+                onPressed: () => _avvia(EcgDev(_fascia!.id, _fascia!.name, 0)),
+                icon: const Icon(Icons.bluetooth_connected),
+                label: Text('Collega ${_fascia!.name}'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _cerca,
+                icon: const Icon(Icons.bluetooth_searching),
+                label: const Text('Cerca un\'altra fascia'),
+              ),
+            ] else
+              FilledButton.icon(
+                onPressed: _cerca,
+                icon: const Icon(Icons.bluetooth_searching),
+                label: const Text('Cerca la fascia'),
+              ),
           ]);
         case _Fase.cerca:
           children.add(Row(children: [

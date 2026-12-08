@@ -19,6 +19,7 @@ Stream<EcgDev> ecgScan() async* {
 /// aperto. Chiudere l'ascolto ferma lo streaming.
 Stream<EcgChunk> ecgStream(String id) async* {
   final p = Polar();
+  await p.requestPermissions();
   final ready = p.sdkFeatureReady.firstWhere(
     (e) => e.identifier == id && e.feature == PolarSdkFeature.onlineStreaming,
   );

@@ -288,6 +288,24 @@ class Storage {
 
   static String _ecgKey(String subjectId) => 'ecg_v1_$subjectId';
 
+  /// Ultima fascia ECG usata (id e nome), per ricollegarla senza cercarla; null se non c'e'.
+  Future<({String id, String name})?> loadFascia() async {
+    final prefs = await SharedPreferences.getInstance();
+    final v = prefs.getStringList('ecg_fascia_v1');
+    if (v == null || v.length != 2 || v[0].isEmpty) return null;
+    return (id: v[0], name: v[1]);
+  }
+
+  Future<void> saveFascia(String id, String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('ecg_fascia_v1', [id, name]);
+  }
+
+  Future<void> forgetFascia() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('ecg_fascia_v1');
+  }
+
   /// Analisi ECG salvate per il soggetto, la piu' recente per prima.
   Future<List<EcgSalvato>> loadEcg(String subjectId) async {
     final prefs = await SharedPreferences.getInstance();
