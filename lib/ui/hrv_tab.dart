@@ -104,7 +104,7 @@ const List<_M> _meta = [
   _M('FC media, seconda metà', 'FC_2a_meta', 'bpm', 0),
 ];
 
-/// Scheda HRV tonico-fasico: importa l'export di Elite HRV, calcola le misure e il confronto.
+/// Scheda HRV tonico-fasico: importa i file RR, calcola le misure e il confronto.
 /// I dati restano sul dispositivo e sono legati al soggetto.
 class HrvTab extends StatefulWidget {
   final Subject subject;
@@ -551,7 +551,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
         padding: const EdgeInsets.all(28),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text(
-            'Importa l\'export di Elite HRV (lo zip, oppure un singolo file .txt) per vedere le misure dell\'HRV.\n\n'
+            'Importa i file degli intervalli RR (uno zip, oppure un singolo file .txt con un intervallo in millisecondi per riga) per vedere le misure dell\'HRV.\n\n'
             'Protocollo: tonico di circa 5 minuti a respiro libero, poi fasico di almeno 1 minuto (meglio 2) '
             'con respiro guidato a 6 atti al minuto, 5 secondi dentro e 5 fuori.\n\n'
             'Il file viene letto sul dispositivo e non esce.',
@@ -973,7 +973,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       Text('Metodo', style: tt.titleSmall),
       const SizedBox(height: 4),
       Text(
-        'Intervalli RR in millisecondi dall\'export di Elite HRV. Battiti che si scostano di oltre il 20% dalla mediana mobile su 5 battiti '
+        'Intervalli RR in millisecondi dal file importato o dalla registrazione ECG. Battiti che si scostano di oltre il 20% dalla mediana mobile su 5 battiti '
         'sono sostituiti per interpolazione lineare. Una misura compare solo se la durata della lettura la rende valida: '
         'FC e IBI da 30 s; RMSSD, pNN50, HF e SD1 da 60 s; LF, SDNN, SD2, picco dominante, indice di Baevsky e coerenza da 120 s; '
         'VLF e potenza totale con VLF da 300 s; entropia campionaria da 200 battiti; DFA da circa 1000 battiti. '

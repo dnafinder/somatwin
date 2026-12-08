@@ -1,8 +1,8 @@
 /// Registrazione ECG grezza da fascia toracica (Polar H10: 130 Hz, microvolt).
 ///
 /// Il tempo si legge dall'ordine dei campioni (n / 130 s): i timestamp sono
-/// salvati cosi' come arrivano, ma nei file del Logix Pulse alcuni erano
-/// corrotti, quindi l'analisi non deve dipendere da loro.
+/// salvati cosi' come arrivano, ma alcuni possono essere corrotti, quindi
+/// l'analisi non deve dipendere da loro.
 library;
 
 const double kEcgFs = 130.0;
@@ -17,8 +17,7 @@ const int kEcgMargine = 5;
 const int kEcgStabileS = 10;
 
 /// Oltre questo valore assoluto (microvolt) il segnale e' saturo, di solito per
-/// contatto scarso degli elettrodi (nel file del Logix i primi 3,9 s erano
-/// fermi a 19930).
+/// contatto scarso degli elettrodi (il segnale resta fermo su un valore alto).
 const int kEcgSoglia = 15000;
 
 class EcgDev {

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// Lettura dell'export di Elite HRV (zip con un .txt per lettura, un RR in ms per riga) senza dipendenze esterne.
+/// Lettura di file RR (zip con un .txt per lettura, un RR in ms per riga) senza dipendenze esterne.
 
 class HrvReading {
   final String name; // nome del file senza cartelle
@@ -42,7 +42,7 @@ List<double>? hrvParseRr(String text) {
 
 bool _isZip(Uint8List b) => b.length > 4 && b[0] == 0x50 && b[1] == 0x4B;
 
-/// Legge uno zip di Elite HRV oppure un singolo .txt. Restituisce le letture ordinate per ora di inizio.
+/// Legge uno zip di letture RR oppure un singolo .txt. Restituisce le letture ordinate per ora di inizio.
 List<HrvReading> hrvReadExport(Uint8List bytes, {String fileName = 'lettura.txt'}) {
   if (!_isZip(bytes)) {
     final rr = hrvParseRr(utf8.decode(bytes, allowMalformed: true));

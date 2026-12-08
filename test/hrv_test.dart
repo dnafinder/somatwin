@@ -104,7 +104,7 @@ void main() {
     });
   });
 
-  group('importazione dell\'export Elite HRV', () {
+  group('importazione degli zip di letture RR', () {
     test('zip compresso, con cartella e file di descrizione', () {
       final r = hrvReadExport(base64Decode(_zipDeflate));
       expect(r.length, 2); // il file !About è ignorato

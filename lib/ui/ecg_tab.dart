@@ -392,7 +392,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         'Il conteggio parte quando il segnale è pulito da $kEcgStabileS secondi. '
         'La registrazione può diventare la lettura tonica o fasica dell\'HRV. '
         'Fascia umida e ben aderente, seduto, fermo, respiro spontaneo. '
-        'Chiudi Elite HRV e Polar Beat: la fascia parla con una sola app alla volta. '
+        'Chiudi Polar Beat e Polar Flow: la fascia parla con una sola app alla volta. '
         'Tieni lo schermo acceso e l\'app aperta per tutta la registrazione.',
         style: tt.bodyMedium,
       ),
