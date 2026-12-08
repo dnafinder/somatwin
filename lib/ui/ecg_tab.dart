@@ -846,12 +846,24 @@ class _BeatPainter extends CustomPainter {
     if (ij != null && ij >= 0 && ij < m.length) {
       canvas.drawLine(Offset(padL, yp(0)), Offset(padL + w, yp(0)),
           Paint()..color = ink.withAlpha(90)..strokeWidth = 0.8);
+      final quota = Paint()
+        ..color = line
+        ..strokeWidth = 2;
+      void dist(int i) {
+        final x = xp(i), y0 = yp(0), y1 = yp(m[i]);
+        canvas.drawLine(Offset(x, y0), Offset(x, y1), quota);
+        canvas.drawLine(Offset(x - 4, y0), Offset(x + 4, y0), quota);
+        canvas.drawLine(Offset(x - 4, y1), Offset(x + 4, y1), quota);
+      }
+
+      dist(ij);
       canvas.drawCircle(Offset(xp(ij), yp(m[ij])), 4, Paint()..color = line);
       if (a.ampJ != null) {
         _txt(canvas, 'J ${a.ampJ!.round()} µV', xp(ij) + 6, yp(m[ij]) + 6, fs: 12, bold: true, center: false);
       }
       final is60 = ij + (0.06 * a.mediaFs).round();
       if (is60 < m.length) {
+        dist(is60);
         canvas.drawCircle(Offset(xp(is60), yp(m[is60])), 3, Paint()..color = line);
         if (a.st60 != null) {
           _txt(canvas, 'ST ${a.st60!.round()} µV', xp(is60) + 4, yp(m[is60]) - 19, fs: 12, bold: true, center: false);
