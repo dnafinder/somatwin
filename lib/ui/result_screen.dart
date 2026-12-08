@@ -246,9 +246,12 @@ class _ResultScreenState extends State<ResultScreen> {
           Text(e.$2, style: const TextStyle(fontSize: 11)),
         ]),
     ]);
+    final mis = widget.record.m;
     return Column(children: [
       Expanded(
-        child: _mhBody != null
+        child: Stack(children: [
+          Positioned.fill(
+            child: _mhBody != null
             ? MhTwinView(
                 body: _mhBody!,
                 previous: widget.previous == null ? null : _mhPrev,
@@ -273,6 +276,16 @@ class _ResultScreenState extends State<ResultScreen> {
                       Text('Costruzione del modello'),
                     ]),
                   ),
+          ),
+          Positioned(
+            left: 12,
+            top: 8,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Altezza ${mis.height.toStringAsFixed(0)} cm', style: const TextStyle(fontSize: 13)),
+              Text('Peso ${mis.weight.toStringAsFixed(1)} kg', style: const TextStyle(fontSize: 13)),
+            ]),
+          ),
+        ]),
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
