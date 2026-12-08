@@ -81,7 +81,7 @@ void main() {
     });
 
     test('4-7-8 presente', () {
-      final x = kBioPredefiniti.firstWhere((e) => e.nome == 'Addormentamento 4-7-8');
+      final x = kBioPredefiniti.firstWhere((e) => e.nome == 'Sonno di Weil');
       expect(x.cicloS, 19);
       expect(x.descrizione, '4-7-8-0 s · 3,2 atti/min');
     });

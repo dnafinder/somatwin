@@ -101,5 +101,5 @@ const List<BioSchema> kBioPredefiniti = [
   BioSchema('Concentrazione', 4, 1, 4, 1),
   BioSchema('Attivazione pre-allenamento', 3, 6, 12, 0),
   BioSchema('Recupero post-allenamento', 5, 0, 8, 0),
-  BioSchema('Addormentamento 4-7-8', 4, 7, 8, 0),
+  BioSchema('Sonno di Weil', 4, 7, 8, 0),
 ];
