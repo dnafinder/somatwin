@@ -128,6 +128,7 @@ class _ResultScreenState extends State<ResultScreen> {
   Map<String, String> _labels() {
     final m = widget.record.m;
     return {
+      'height': 'Altezza ${m.height.toStringAsFixed(0)} cm',
       'neck': 'Collo ${m.neck.toStringAsFixed(0)} cm',
       'waist': 'Vita ${m.waist.toStringAsFixed(0)} cm',
       'hip': 'Fianchi ${m.hip.toStringAsFixed(0)} cm',
@@ -281,7 +282,6 @@ class _ResultScreenState extends State<ResultScreen> {
             left: 12,
             top: 8,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Altezza ${mis.height.toStringAsFixed(0)} cm', style: const TextStyle(fontSize: 13)),
               Text('Peso ${mis.weight.toStringAsFixed(1)} kg', style: const TextStyle(fontSize: 13)),
             ]),
           ),

@@ -236,6 +236,7 @@ class TwinPainter extends CustomPainter {
     }
     final c = model.heartCenter;
     out['heart'] = pr.project(c.x, c.y, c.z);
+    out['height'] = pr.project(0, model.height, 0);
     return out;
   }
 

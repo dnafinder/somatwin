@@ -99,6 +99,7 @@ class MhPainter extends CustomPainter {
     });
     final c = body.heart;
     out['heart'] = pr.project(c[0], c[1], c[2]);
+    out['height'] = pr.project(0, body.height, 0);
     return out;
   }
 
