@@ -26,6 +26,7 @@ class EcgAnalisi {
   final double rmssd;
   final double sdnn;
   final double pnn50;
+  final double pnn20;
   final double? respRr; // atti/min dalla variabilita' del ritmo
   final double? respR; // atti/min dall'ampiezza di R
 
@@ -51,6 +52,12 @@ class EcgAnalisi {
   final double? qt;
   final double? qtcB; // Bazett
   final double? qtcF; // Fridericia
+  final double? ampJ; // uV rispetto alla riga isoelettrica
+  final double? st60; // uV, 60 ms dopo J
+  final double? tPositive; // % di battiti con onda T positiva
+  final int rrScartati; // intervalli RR non usati (fuori campo o artefatti)
+  final int atipici; // intervalli classificati come artefatto (Lipponen-Tarvainen)
+  final int formaScartati; // battiti esclusi dal battito medio per forma
   final List<String> avvisi;
 
   const EcgAnalisi({
@@ -65,6 +72,7 @@ class EcgAnalisi {
     required this.rmssd,
     required this.sdnn,
     required this.pnn50,
+    required this.pnn20,
     required this.respRr,
     required this.respR,
     required this.media,
@@ -85,6 +93,12 @@ class EcgAnalisi {
     required this.qt,
     required this.qtcB,
     required this.qtcF,
+    required this.ampJ,
+    required this.st60,
+    required this.tPositive,
+    required this.rrScartati,
+    required this.atipici,
+    required this.formaScartati,
     required this.avvisi,
   });
 }
@@ -197,6 +211,97 @@ double? _respirazione(List<double> t, List<double> v, {double fmin = 0.15}) {
   return freqs[k] * 60;
 }
 
+/// Classificazione degli intervalli RR artefatti secondo Lipponen e Tarvainen
+/// (J Med Eng Technol 2019;43:173-181), con le costanti dell'articolo
+/// (alpha 5,2, c1 0,13, c2 0,17, finestra 91, mediana su 11). [rr] in secondi.
+/// Per ogni intervallo: 0 normale, 1 ectopico, 2 lungo o corto, 3 extra, 4 mancato.
+List<int> _lt2019(List<double> rr,
+    {double alpha = 5.2, double c1 = 0.13, double c2 = 0.17, int win = 91, int med = 11}) {
+  final n = rr.length;
+  final lab = List<int>.filled(n, 0);
+  if (n < 12) return lab;
+
+  List<double> soglia(List<double> x) {
+    final h = win ~/ 2;
+    final out = List<double>.filled(n, 0);
+    for (var i = 0; i < n; i++) {
+      final a = i - h < 0 ? 0 : i - h;
+      final b = i + h + 1 > n ? n : i + h + 1;
+      final w = [for (var k = a; k < b; k++) x[k].abs()];
+      out[i] = alpha * (_quant(w, 0.75) - _quant(w, 0.25)) / 2;
+    }
+    return out;
+  }
+
+  final d = List<double>.filled(n, 0);
+  for (var i = 1; i < n; i++) {
+    d[i] = rr[i] - rr[i - 1];
+  }
+  var md = 0.0;
+  for (var i = 1; i < n; i++) {
+    md += d[i];
+  }
+  d[0] = md / (n - 1);
+
+  final th1 = soglia(d);
+  final h = med ~/ 2;
+  final mr = List<double>.filled(n, 0);
+  final medRr = List<double>.filled(n, 0);
+  for (var i = 0; i < n; i++) {
+    final a = i - h < 0 ? 0 : i - h;
+    final b = i + h + 1 > n ? n : i + h + 1;
+    medRr[i] = _median(rr.sublist(a, b));
+    final v = rr[i] - medRr[i];
+    mr[i] = v < 0 ? 2 * v : v;
+  }
+  final th2 = soglia(mr);
+  for (var i = 0; i < n; i++) {
+    if (th1[i] <= 0 || th2[i] <= 0) return lab;
+  }
+  final dn = [for (var i = 0; i < n; i++) d[i] / th1[i]];
+  final mn = [for (var i = 0; i < n; i++) mr[i] / th2[i]];
+
+  // Padding speculare di due campioni per i vicini dei bordi.
+  double g(int i) => dn[i < 0 ? -i : (i >= n ? 2 * (n - 1) - i : i)];
+  final s12 = List<double>.filled(n, 0);
+  final s22 = List<double>.filled(n, 0);
+  for (var i = 0; i < n; i++) {
+    if (dn[i] > 0) {
+      s12[i] = math.max(g(i - 1), g(i + 1));
+    } else if (dn[i] < 0) {
+      s12[i] = math.min(g(i - 1), g(i + 1));
+    }
+    s22[i] = dn[i] >= 0 ? math.min(g(i + 1), g(i + 2)) : math.max(g(i + 1), g(i + 2));
+  }
+
+  for (var i = 0; i < n - 2; i++) {
+    final di = dn[i];
+    if (di.abs() <= 1) continue;
+    if ((di > 1 && s12[i] < -c1 * di - c2) || (di < -1 && s12[i] > -c1 * di + c2)) {
+      if (lab[i] == 0) lab[i] = 1;
+      continue;
+    }
+    final cand = <int>[i];
+    if (dn[i + 1].abs() < dn[i + 2].abs()) cand.add(i + 1);
+    for (final j in cand) {
+      final eq3 = dn[j] > 1 && s22[j] < -1;
+      final eq4 = mn[j].abs() > 3;
+      final eq5 = dn[j] < -1 && s22[j] > 1;
+      if (!(eq3 || eq4 || eq5) || lab[j] != 0) continue;
+      final eq6 = (rr[j] / 2 - medRr[j]).abs() < th2[j];
+      final eq7 = j + 1 < n && (rr[j] + rr[j + 1] - medRr[j]).abs() < th2[j];
+      if (eq5 && eq7) {
+        lab[j] = 3;
+      } else if (eq3 && eq6) {
+        lab[j] = 4;
+      } else {
+        lab[j] = 2;
+      }
+    }
+  }
+  return lab;
+}
+
 // --------------------------------------------------------------- analisi
 
 /// Analizza [uv] (microvolt, campionato a [fs] Hz). Scarta i primi [skipS]
@@ -284,7 +389,9 @@ EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5}) {
   ];
   if (plaus.length < 10) return null;
   final mRr = _median(plaus);
-  final ok = [for (final v in rr) v > 400 && v < 1500 && v > 0.75 * mRr && v < 1.25 * mRr];
+  final lab = _lt2019([for (final v in rr) v / 1000]);
+  final ok = [for (var i = 0; i < rr.length; i++) rr[i] > 400 && rr[i] < 1500 && lab[i] == 0];
+  final atipici = lab.where((v) => v != 0).length;
   final rrOk = [
     for (var i = 0; i < rr.length; i++)
       if (ok[i]) rr[i]
@@ -295,17 +402,19 @@ EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5}) {
   final fc = 60000 / _median(rrOk);
   final fcQ1 = _quant(hrs, 0.25);
   final fcQ3 = _quant(hrs, 0.75);
-  var s2 = 0.0, nd = 0, n50 = 0;
+  var s2 = 0.0, nd = 0, n50 = 0, n20 = 0;
   for (var i = 0; i + 1 < rr.length; i++) {
     if (ok[i] && ok[i + 1]) {
       final d = rr[i + 1] - rr[i];
       s2 += d * d;
       nd++;
       if (d.abs() > 50) n50++;
+      if (d.abs() > 20) n20++;
     }
   }
   final rmssd = nd > 0 ? math.sqrt(s2 / nd) : double.nan;
   final pnn50 = nd > 0 ? 100.0 * n50 / nd : double.nan;
+  final pnn20 = nd > 0 ? 100.0 * n20 / nd : double.nan;
   final mean = rrOk.reduce((a, b) => a + b) / rrOk.length;
   var sv = 0.0;
   for (final v in rrOk) {
@@ -513,6 +622,36 @@ EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5}) {
     }
   }
 
+  // Punto J e tratto ST (60 ms dopo J), rispetto alla riga isoelettrica.
+  final double ampJ = s[jp] - iso0;
+  final int i60 = jp + ms(60);
+  final double? st60 = i60 < nn ? s[i60] - iso0 : null;
+
+  // Onda T battito per battito: polarita' del valore medio attorno al picco
+  // della T del battito medio, rispetto al tratto isoelettrico del battito stesso.
+  double? tPositive;
+  if (tpk != null) {
+    final t0 = tpk - ms(20) < 0 ? 0 : tpk - ms(20);
+    final t1 = tpk + ms(20) >= nn ? nn - 1 : tpk + ms(20);
+    final i0 = qon - ms(45) < 0 ? 0 : qon - ms(45);
+    final i1 = qon - ms(15) < i0 ? i0 : qon - ms(15);
+    var pos = 0;
+    for (final q in keep) {
+      var b0 = 0.0;
+      for (var i = i0; i <= i1; i++) {
+        b0 += segs[q][i];
+      }
+      b0 /= (i1 - i0 + 1);
+      var tv = 0.0;
+      for (var i = t0; i <= t1; i++) {
+        tv += segs[q][i];
+      }
+      tv /= (t1 - t0 + 1);
+      if (tv - b0 > 0) pos++;
+    }
+    tPositive = 100.0 * pos / keep.length;
+  }
+
   double msOf(int i0, int i1) => (i1 - i0) / tfs * 1000;
   final prMs = (pon != null) ? msOf(pon, qon) : null;
   final qrsMs = msOf(qon, jp);
@@ -547,6 +686,7 @@ EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5}) {
     rmssd: rmssd,
     sdnn: sdnn,
     pnn50: pnn50,
+    pnn20: pnn20,
     respRr: respRr,
     respR: respR,
     media: [for (final v in media) v - iso0],
@@ -570,6 +710,12 @@ EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5}) {
     qt: qtMs,
     qtcB: qtcB,
     qtcF: qtcF,
+    ampJ: ampJ,
+    st60: st60,
+    tPositive: tPositive,
+    rrScartati: rr.length - rrOk.length,
+    atipici: atipici,
+    formaScartati: segs.length - keep.length,
     avvisi: avvisi,
   );
 }

@@ -159,9 +159,12 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       _riga('RMSSD', _v(a.rmssd, 0, 'ms'), tt),
       _riga('SDNN', _v(a.sdnn, 0, 'ms'), tt),
       _riga('pNN50', _v(a.pnn50, 1, '%'), tt),
+      _riga('pNN20', _v(a.pnn20, 1, '%'), tt),
       _riga('Respiro (dal ritmo)', _v(a.respRr, 1, 'atti/min'), tt),
       _riga('Respiro (dall\'ampiezza di R)', _v(a.respR, 1, 'atti/min'), tt),
-      _riga('Battiti analizzati', '${a.battiti} su ${a.durataS.round()} s', tt),
+      _riga('Battiti rilevati', '${a.battiti} su ${a.durataS.round()} s', tt),
+      _riga('Battiti atipici esclusi', '${a.atipici}', tt),
+      _riga('Esclusi dal battito medio', '${a.formaScartati}', tt),
       const SizedBox(height: 12),
       Text('Intervalli e ampiezze', style: tt.titleMedium),
       _riga('PR', _v(a.pr, 0, 'ms'), tt),
@@ -172,11 +175,16 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       _riga('Onda R', _v(a.ampR, 0, 'µV'), tt),
       _riga('Onda P', _v(a.ampP, 0, 'µV'), tt),
       _riga('Onda T', _v(a.ampT, 0, 'µV'), tt),
+      _riga('Onde T positive', _v(a.tPositive, 0, '%'), tt),
+      _riga('Punto J', _v(a.ampJ, 0, 'µV'), tt),
+      _riga('ST a 60 ms da J', _v(a.st60, 0, 'µV'), tt),
       const SizedBox(height: 8),
       Text(
         'Una sola derivazione a 130 Hz: gli intervalli hanno un\'incertezza di qualche millisecondo. '
         'La fine dell\'onda T non ha una definizione unica: qui è presa con il metodo della tangente, che dà QT un po\' più brevi del metodo della soglia, quindi QT e QTc vanno letti come indicativi. '
-        'Il respiro dal ritmo e quello dall\'ampiezza di R non sempre coincidono.',
+        'Il respiro dal ritmo e quello dall\'ampiezza di R non sempre coincidono. '
+        'I battiti atipici (ectopici, mancati, in più) sono riconosciuti con l\'algoritmo di Lipponen e Tarvainen (2019) e non entrano nelle misure di variabilità. '
+        'Punto J e tratto ST sono misurati rispetto alla riga isoelettrica prima del QRS, su una sola derivazione: non sono confrontabili con le soglie dell\'ECG a 12 derivazioni.',
         style: tt.bodySmall,
       ),
     ]);

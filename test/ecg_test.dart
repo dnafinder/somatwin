@@ -5,12 +5,13 @@ import 'package:digital_twin/core/ecg.dart';
 
 /// ECG sintetico a 130 Hz: onde gaussiane, ritmo di 60 bpm con modulazione
 /// respiratoria a 0,25 Hz (15 atti/min) su RR e su ampiezza di R.
-List<int> sintetico({double secondi = 120, bool invertito = false}) {
+List<int> sintetico({double secondi = 120, bool invertito = false, bool ectopico = false}) {
   const fs = 130.0;
   final n = (secondi * fs).round();
   final x = List<double>.filled(n, 0);
   double g(double t, double c, double s, double a) => a * math.exp(-0.5 * math.pow((t - c) / s, 2));
   var t = 0.8;
+  var nb = 0;
   var seed = 12345;
   double rnd() {
     seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -30,7 +31,14 @@ List<int> sintetico({double secondi = 120, bool invertito = false}) {
           g(u, 0.025, 0.008, -200) +
           g(u, 0.26, 0.045, 250);
     }
-    t += 1.0 + 0.06 * mod;
+    nb++;
+    if (ectopico && nb == 40) {
+      t += 0.55; // battito prematuro
+    } else if (ectopico && nb == 41) {
+      t += 1.45; // pausa compensatoria
+    } else {
+      t += 1.0 + 0.06 * mod;
+    }
   }
   return [for (var i = 0; i < n; i++) ((x[i] + 10 * rnd() + 30 * math.sin(2 * math.pi * 0.2 * i / fs)) * (invertito ? -1 : 1)).round()];
 }
@@ -71,6 +79,23 @@ void main() {
     test('variabilita\' coerente con la modulazione', () {
       expect(a.rmssd > 10 && a.rmssd < 100, true);
       expect(a.sdnn > 20 && a.sdnn < 100, true);
+    });
+
+    test('J, ST, onde T positive, pNN20 e conteggi', () {
+      expect(a.ampJ != null && a.ampJ!.abs() < 80, true);
+      expect(a.st60 != null && a.st60!.abs() < 60, true);
+      expect(a.tPositive != null && a.tPositive! > 90, true);
+      expect(a.pnn20 >= a.pnn50 && a.pnn20 <= 100, true);
+      expect(a.atipici, 0);
+      expect(a.formaScartati >= 0 && a.formaScartati < 10, true);
+    });
+
+    test('battito prematuro: riconosciuto e fuori dalla variabilita\'', () {
+      final e = ecgAnalizza(sintetico(ectopico: true))!;
+      expect(e.atipici >= 1 && e.atipici <= 4, true);
+      expect((e.rmssd - a.rmssd).abs() < 4, true);
+      expect((e.sdnn - a.sdnn).abs() < 5, true);
+      expect((e.fc - a.fc).abs() < 1, true);
     });
 
     test('segnale capovolto: stessa frequenza e stesse ampiezze', () {
