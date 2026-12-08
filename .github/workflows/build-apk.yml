@@ -40,6 +40,16 @@ jobs:
           else
             printf '\nandroid {\n    lintOptions {\n        checkReleaseBuilds false\n    }\n}\n' >> "$f"
           fi
+      - name: Permessi Bluetooth e minSdk per la fascia Polar
+        run: |
+          m=android/app/src/main/AndroidManifest.xml
+          perms='    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" />\n'
+          sed -i "0,/<application/s#<application#${perms}    <application#" "$m"
+          f=android/app/build.gradle.kts
+          [ -f "$f" ] || f=android/app/build.gradle
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 26/' "$f"
+          grep -n "BLUETOOTH" "$m"
+          grep -n "minSdk" "$f"
       - name: Rimuovi il test d'esempio generato da flutter create
         run: rm -f test/widget_test.dart
       - name: Chiave di firma fissa (per poter aggiornare l'app senza disinstallarla)
