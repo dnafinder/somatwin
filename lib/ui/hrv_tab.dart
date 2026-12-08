@@ -789,7 +789,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       _chart(
           'Grafico di Poincaré',
           ok('SD2')
-              ? 'RR(n) contro RR(n+1) con densità (blu) e distribuzioni marginali; ellisse a 1 SD sull\'RR medio, assi SD2 (arancione) e SD1 (magenta); area S = π·SD1·SD2'
+              ? 'RR(n) contro RR(n+1) con densità (blu) e distribuzioni marginali; ellisse gialla a 1 SD sull\'RR medio, assi SD2 (rosso) e SD1 (magenta); area S = π·SD1·SD2'
               : 'RR(n) contro RR(n+1) con densità (blu) e distribuzioni marginali',
           350,
           _poinPainter(r, tonic ? _cT : _cP, tonic ? _cTd : _cPd, ok('SD2')),

@@ -10,9 +10,9 @@ import 'theme.dart';
 
 const Color _pcGrid = Color(0x339FB3C8);
 const Color _pcLine = Color(0xFF9FB3C8);
-const Color _pcEllipse = Color(0xFFFF6B5E);
+const Color _pcEllipse = Color(0xFFFFD83D);
 const Color _pcAxisA = Color(0xFFFF6B5E);
-const Color _pcAxisB = Color(0xFFFFB020);
+const Color _pcAxisB = Color(0xFFE056C0);
 const Color _pcBlue = Color(0xFF3E8EDE);
 
 class PoincareData {

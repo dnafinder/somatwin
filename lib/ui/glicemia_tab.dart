@@ -199,7 +199,7 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
                 _GriPainter(a),
                 tt),
           if (a.poincare.isNotEmpty)
-            _chartCard('Grafico di Poincaré', 'Coppie g(t) e g(t+5 min) con densità e distribuzioni marginali; ellisse e asse maggiore a in rosso, asse minore b in arancione', 350,
+            _chartCard('Grafico di Poincaré', 'Coppie g(t) e g(t+5 min) con densità e distribuzioni marginali; ellisse gialla, asse maggiore a in rosso, asse minore b in magenta', 350,
                 _poincarePainter(a), tt),
           if (a.markov.isNotEmpty)
             _chartCard('Transizioni tra fasce (Markov)',
