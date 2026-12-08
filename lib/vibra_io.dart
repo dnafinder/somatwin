@@ -1,11 +1,13 @@
-import 'package:vibration/vibration.dart';
+import 'package:flutter/services.dart';
 
-/// Vibrazione diretta del motorino, che non dipende dall'impostazione
-/// di sistema "feedback al tocco" come invece HapticFeedback.
+const MethodChannel _canale = MethodChannel('somatwin/vibra');
+
+/// Vibrazione diretta del motorino (canale nativo nel MainActivity generato dal workflow).
+/// Non dipende dall'impostazione di sistema "feedback al tocco" come HapticFeedback.
 Future<void> vibra([int ms = 150]) async {
   try {
-    await Vibration.vibrate(duration: ms);
+    await _canale.invokeMethod<void>('vibra', ms);
   } catch (_) {
-    // senza motorino o senza permesso: niente
+    // senza motorino o senza canale: niente
   }
 }

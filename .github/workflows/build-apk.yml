@@ -48,6 +48,46 @@ jobs:
           f=android/app/build.gradle.kts
           [ -f "$f" ] || f=android/app/build.gradle
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 26/; s/compileSdk = flutter.compileSdkVersion/compileSdk = 37/; s/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 37/' "$f"
+          k=$(find android/app/src/main/kotlin -name MainActivity.kt | head -n 1)
+          pkg=$(grep -m1 '^package ' "$k")
+          printf '%s\n' "$pkg" > "$k"
+          cat >> "$k" <<'KOTLIN'
+          
+          import android.content.Context
+          import android.os.Build
+          import android.os.VibrationEffect
+          import android.os.Vibrator
+          import android.os.VibratorManager
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+          
+          class MainActivity : FlutterActivity() {
+              @Suppress("DEPRECATION")
+              private fun vibratore(): Vibrator? {
+                  return if (Build.VERSION.SDK_INT >= 31) {
+                      val m = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                      m.defaultVibrator
+                  } else {
+                      getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                  }
+              }
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "somatwin/vibra").setMethodCallHandler { call, result ->
+                      if (call.method == "vibra") {
+                          val ms = ((call.arguments as? Int) ?: 150).toLong()
+                          vibratore()?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+                          result.success(null)
+                      } else {
+                          result.notImplemented()
+                      }
+                  }
+              }
+          }
+          KOTLIN
+          cat "$k"
           grep -n "BLUETOOTH\|VIBRATE" "$m"
           grep -n "minSdk\|compileSdk" "$f"
       - name: Rimuovi il test d'esempio generato da flutter create
