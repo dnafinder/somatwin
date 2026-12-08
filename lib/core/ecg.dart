@@ -31,6 +31,9 @@ class EcgAnalisi {
 
   /// Battito medio: campioni a fs*kEcgUp, microvolt, riga isoelettrica a 0.
   final List<double> media;
+
+  /// Alcuni battiti singoli (stessa scala e allineamento della media), per mostrare la dispersione.
+  final List<List<double>> sovrapposti;
   final double mediaFs;
   final int iR; // indice di R nella media
   final int? iPon;
@@ -65,6 +68,7 @@ class EcgAnalisi {
     required this.respRr,
     required this.respR,
     required this.media,
+    required this.sovrapposti,
     required this.mediaFs,
     required this.iR,
     required this.iPon,
@@ -545,7 +549,11 @@ EcgAnalisi? ecgAnalizza(List<int> uv, {double fs = 130, double skipS = 5}) {
     pnn50: pnn50,
     respRr: respRr,
     respR: respR,
-    media: media,
+    media: [for (final v in media) v - iso0],
+    sovrapposti: [
+      for (var q = 0; q < keep.length; q += keep.length > 50 ? keep.length ~/ 50 : 1)
+        [for (final v in segs[keep[q]]) v - iso0]
+    ],
     mediaFs: tfs,
     iR: ra,
     iPon: pon,

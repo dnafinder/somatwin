@@ -144,14 +144,14 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       Text('Battito medio', style: tt.titleMedium),
       const SizedBox(height: 4),
       Text(
-        'Media di ${a.battitiMedia} battiti allineati su R. Blu: onda P. Verde: inizio e fine del QRS. Rosso: onda T.',
+        'Linea spessa: media di ${a.battitiMedia} battiti allineati su R. Linee sottili: singoli battiti. Righe tratteggiate: inizio della P, inizio e fine del QRS, fine della T (metodo della tangente).',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 8),
       SizedBox(
-        height: 230,
+        height: 340,
         width: double.infinity,
-        child: CustomPaint(painter: _BeatPainter(a, cs.onSurface, cs.outlineVariant)),
+        child: CustomPaint(painter: _BeatPainter(a, cs.primary, cs.onSurface, cs.outlineVariant)),
       ),
       const SizedBox(height: 16),
       Text('Ritmo e variabilità', style: tt.titleMedium),
@@ -166,7 +166,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       Text('Intervalli e ampiezze', style: tt.titleMedium),
       _riga('PR', _v(a.pr, 0, 'ms'), tt),
       _riga('QRS', _v(a.qrs, 0, 'ms'), tt),
-      _riga('QT (indicativo)', _v(a.qt, 0, 'ms'), tt),
+      _riga('QT (tangente)', _v(a.qt, 0, 'ms'), tt),
       _riga('QTc Bazett', _v(a.qtcB, 0, 'ms'), tt),
       _riga('QTc Fridericia', _v(a.qtcF, 0, 'ms'), tt),
       _riga('Onda R', _v(a.ampR, 0, 'µV'), tt),
@@ -175,7 +175,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       const SizedBox(height: 8),
       Text(
         'Una sola derivazione a 130 Hz: gli intervalli hanno un\'incertezza di qualche millisecondo. '
-        'La fine dell\'onda T è il punto meno stabile, quindi QT e QTc vanno letti come indicativi. '
+        'La fine dell\'onda T non ha una definizione unica: qui è presa con il metodo della tangente, che dà QT un po\' più brevi del metodo della soglia, quindi QT e QTc vanno letti come indicativi. '
         'Il respiro dal ritmo e quello dall\'ampiezza di R non sempre coincidono.',
         style: tt.bodySmall,
       ),
@@ -365,65 +365,105 @@ class _TracePainter extends CustomPainter {
   bool shouldRepaint(covariant _TracePainter old) => true;
 }
 
-/// Battito medio con i punti caratteristici.
+/// Battito medio come nel referto: linea spessa sopra i battiti singoli, righe
+/// tratteggiate sui punti caratteristici, parentesi con PR, QRS e QT.
 class _BeatPainter extends CustomPainter {
   final EcgAnalisi a;
+  final Color line;
   final Color ink;
   final Color grid;
-  _BeatPainter(this.a, this.ink, this.grid);
+  _BeatPainter(this.a, this.line, this.ink, this.grid);
 
-  static const Color _cP = Color(0xFF3E8EDE);
-  static const Color _cQ = Color(0xFF3CB043);
-  static const Color _cT = Color(0xFFD9534F);
-
-  void _label(Canvas c, String t, Color col, double x, double y) {
+  void _txt(Canvas c, String t, double x, double y, {double fs = 11, bool bold = false, bool center = true}) {
     final tp = TextPainter(
-      text: TextSpan(text: t, style: TextStyle(color: col, fontSize: 11)),
+      text: TextSpan(
+        text: t,
+        style: TextStyle(color: ink, fontSize: fs, fontWeight: bold ? FontWeight.w600 : FontWeight.w400),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
-    tp.paint(c, Offset(x - tp.width / 2, y));
+    tp.paint(c, Offset(center ? x - tp.width / 2 : x, y));
+  }
+
+  void _dashV(Canvas c, double x, double y0, double y1, Paint p) {
+    var y = y0;
+    while (y < y1) {
+      c.drawLine(Offset(x, y), Offset(x, y + 4 < y1 ? y + 4 : y1), p);
+      y += 7;
+    }
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     final m = a.media;
     if (m.length < 10) return;
-    const padL = 36.0, padB = 18.0, padT = 14.0;
-    final w = size.width - padL - 4;
-    final h = size.height - padB - padT;
+    const padL = 40.0, padR = 8.0, padT = 22.0, padB = 104.0;
+    final w = size.width - padL - padR;
+    final h = size.height - padT - padB;
+    final bottom = padT + h;
     var lo = m[0], hi = m[0];
     for (final v in m) {
       if (v < lo) lo = v;
       if (v > hi) hi = v;
     }
-    final span = (hi - lo) < 100 ? 100.0 : (hi - lo);
+    final marg = (hi - lo) * 0.08;
+    lo -= marg;
+    hi += marg;
+    final span = hi - lo < 100 ? 100.0 : hi - lo;
     double xp(int i) => padL + i / (m.length - 1) * w;
     double yp(double v) => padT + (hi - v) / span * h;
-    final g = Paint()
+    int idx(double ms) => a.iR + (ms / 1000 * a.mediaFs).round();
+
+    final gp = Paint()
       ..color = grid
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset(padL, yp(0)), Offset(padL + w, yp(0)), g);
-    // asse del tempo: ogni 100 ms da R
-    for (var ms = -300; ms <= 500; ms += 100) {
-      final i = a.iR + (ms / 1000 * a.mediaFs).round();
-      if (i < 0 || i >= m.length) continue;
-      canvas.drawLine(Offset(xp(i), padT), Offset(xp(i), padT + h), Paint()..color = grid..strokeWidth = 0.5);
-      if (ms % 200 == 0 || ms == 500) _label(canvas, '$ms', ink, xp(i), padT + h + 2);
+      ..strokeWidth = 0.8;
+    // griglia: ogni 100/200 uV e ogni 200 ms da R
+    final step = span > 700 ? 200.0 : 100.0;
+    for (var v = (lo / step).ceil() * step; v <= hi; v += step) {
+      canvas.drawLine(Offset(padL, yp(v)), Offset(padL + w, yp(v)), gp);
+      _txt(canvas, v.round().toString(), padL - 4, yp(v) - 7, fs: 11, center: false);
     }
-    _label(canvas, '${hi.round()} µV', ink, 20, padT - 12);
-    _label(canvas, '${lo.round()}', ink, 14, padT + h - 12);
-    void vline(int? i, Color col, String t) {
-      if (i == null || i < 0 || i >= m.length) return;
-      canvas.drawLine(Offset(xp(i), padT), Offset(xp(i), padT + h), Paint()..color = col..strokeWidth = 1.2);
-      _label(canvas, t, col, xp(i), padT - 12);
+    _txt(canvas, 'µV', 4, 2, fs: 11, center: false);
+    final tickY = bottom + 74;
+    for (var ms = -200; ms <= 600; ms += 200) {
+      final i = idx(ms.toDouble());
+      if (i < 0 || i >= m.length) continue;
+      canvas.drawLine(Offset(xp(i), padT), Offset(xp(i), bottom), gp);
+      _txt(canvas, '$ms', xp(i), tickY, fs: 11);
+    }
+    _txt(canvas, 'ms dal picco R', padL + w / 2, tickY + 16, fs: 12);
+
+    // battiti singoli, sottili
+    final op = Paint()
+      ..color = ink.withAlpha(34)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.7;
+    for (final b in a.sovrapposti) {
+      final path = Path();
+      for (var i = 0; i < b.length; i++) {
+        final x = xp(i), y = yp(b[i]);
+        if (i == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(path, op);
     }
 
-    vline(a.iPon, _cP, 'P');
-    vline(a.iPpk, _cP, '');
-    vline(a.iQon, _cQ, 'Q');
-    vline(a.iJ, _cQ, 'J');
-    vline(a.iTpk, _cT, 'T');
-    vline(a.iTend, _cT, 'fine T');
+    // righe tratteggiate sui punti caratteristici, fino alle parentesi
+    final dp = Paint()
+      ..color = ink
+      ..strokeWidth = 1;
+    final rowA = bottom + 22;
+    final rowB = bottom + 52;
+    for (final i in [a.iPon, a.iQon, a.iJ, a.iTend]) {
+      if (i != null && i >= 0 && i < m.length) {
+        _dashV(canvas, xp(i), padT, i == a.iJ ? rowA + 6 : rowB + 6, dp);
+      }
+    }
+
+    // media, spessa
     final path = Path();
     for (var i = 0; i < m.length; i++) {
       final x = xp(i), y = yp(m[i]);
@@ -436,10 +476,34 @@ class _BeatPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = ink
+        ..color = line
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6,
+        ..strokeWidth = 2.6
+        ..strokeJoin = StrokeJoin.round,
     );
+
+    // valori di R e T sul picco
+    if (a.ampR != null) {
+      _txt(canvas, 'R ${a.ampR!.round()} µV', xp(a.iR) + 6, yp(m[a.iR]) - 2, fs: 12, bold: true, center: false);
+    }
+    final tp = a.iTpk;
+    if (tp != null && a.ampT != null) {
+      _txt(canvas, 'T ${a.ampT!.round()} µV', xp(tp) + 4, yp(m[tp]) - 17, fs: 12, bold: true, center: false);
+    }
+
+    // parentesi
+    void bracket(int? i0, int? i1, double y, String t) {
+      if (i0 == null || i1 == null) return;
+      final x0 = xp(i0), x1 = xp(i1);
+      canvas.drawLine(Offset(x0, y), Offset(x1, y), dp);
+      canvas.drawLine(Offset(x0, y - 4), Offset(x0, y + 4), dp);
+      canvas.drawLine(Offset(x1, y - 4), Offset(x1, y + 4), dp);
+      _txt(canvas, t, (x0 + x1) / 2, y - 17, fs: 12);
+    }
+
+    if (a.pr != null) bracket(a.iPon, a.iQon, rowB, 'PR ${a.pr!.round()} ms');
+    bracket(a.iQon, a.iJ, rowA, 'QRS ${a.qrs.round()} ms');
+    if (a.qt != null) bracket(a.iQon, a.iTend, rowB, 'QT ${a.qt!.round()} ms');
   }
 
   @override
