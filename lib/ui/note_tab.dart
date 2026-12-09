@@ -50,6 +50,58 @@ class NoteTab extends StatelessWidget {
     ),
   ];
 
+  static const List<(String, String)> _glicemia = [
+    (
+      'Formule',
+      'Formule di GVC-Calc. LBGI, HBGI, ADRR, GRADE e M-value sono nella versione rGV, il Lability Index con k = 60 minuti. '
+          'Le misure sono calcolate su una griglia a 5 minuti: le lacune fino a 15 minuti sono interpolate.',
+    ),
+    (
+      'Non diabetici: Hill 2011',
+      'Riferimenti per soggetti non diabetici: Hill NR et al., Diabetes Technol Ther 2011;13:921-928, '
+          'doi 10.1089/dia.2010.0247, media ± 2 SD su 70 soggetti senza diabete e al massimo 72 ore di monitoraggio. '
+          'Sono intervalli indicativi, non soglie.',
+    ),
+    (
+      'Non diabetici: Shah 2019',
+      'Coorte non diabetica: Shah VN et al., J Clin Endocrinol Metab 2019;104:4356-4364, doi 10.1210/jc.2018-02763, '
+          '153 persone non diabetiche, sensore Dexcom G6, fino a 10 giorni. Media, SD e CV sono media ± SD della coorte, i tempi mediana (IQR). '
+          'È la descrizione di una coorte, non un intervallo di riferimento. La quota tra 70 e 139 mg/dL è calcolata solo per questo confronto.',
+    ),
+    (
+      'Poincaré',
+      'Ellisse di Poincaré: SD1² = ½·SD(ΔG)², SD2² = 2·SD² − SD1², AFE = π·SD1·SD2, SFE = SD2/SD1 (Crenier et al., '
+          'Diabetes Technol Ther 2014;16:247-254, doi 10.1089/dia.2013.0241; lag 60 minuti; valori di confronto: media ± SD di 7 sani). '
+          'L\'area a 15 minuti segue Montaser R et al., J Clin Endocrinol Metab 2025, doi 10.1210/clinem/dgae379 (medie di coorte, Dexcom). '
+          'Il risultato dipende molto dal lag. Nessuna soglia: nello studio di Crenier SFE era inversamente correlato agli episodi sotto 70 mg/dL '
+          'nel diabete di tipo 1, ma più alto nei pazienti che nei sani, e non è un indicatore di rischio per il singolo.',
+    ),
+    (
+      'Asimmetria e variazioni rapide',
+      'Asimmetria: gli indici di Porta e Guzik vengono dalla variabilità cardiaca (Porta et al. 2006; Guzik et al., Biomed Tech 2006); '
+          'per il glucosio non risultano applicazioni né valori di riferimento, quindi sono solo descrittivi. Porta = quota di discese tra le variazioni non nulle, '
+          'Guzik = quota della somma dei quadrati delle distanze dalla bisettrice che cade nelle salite; 50% indica simmetria. '
+          'Variazioni rapide: Christensen et al., J Diabetes Sci Technol 2024;18:795-799, doi 10.1177/19322968241255127, 159 adulti con diabete di tipo 1; '
+          'qui calcolate su finestre sovrapposte della griglia a 5 minuti. Nessuna soglia validata.',
+    ),
+    (
+      'Zone GRI',
+      'Zone GRI: A 0-20, B 20-40, C 40-60, D 60-80, E 80-100 (Klonoff DC et al., J Diabetes Sci Technol 2023), '
+          'ricavate su popolazioni con diabete.',
+    ),
+    (
+      'Spike',
+      'Spike: massimo locale di almeno 30 mg/dL sopra il minimo dei 90 minuti precedenti (Ginart P, Loesche M, '
+          'medRxiv 2026, doi 10.64898/2026.11.03.26367126, preprint non sottoposto a revisione tra pari). '
+          'La coorte Levels non è un intervallo di riferimento: include persone con prediabete e sensori diversi.',
+    ),
+    (
+      'Sensore',
+      'Un sensore sottocutaneo misura il glucosio interstiziale, con ritardo rispetto al capillare. '
+          'Letture notturne molto basse possono essere artefatti da compressione.',
+    ),
+  ];
+
   static const List<(String, String)> _ecg = [
     (
       'Riferimenti',
@@ -85,6 +137,8 @@ class NoteTab extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
     return ListView(padding: const EdgeInsets.all(16), children: [
       _sezione(tt, 'ECG', _ecg),
+      const SizedBox(height: 24),
+      _sezione(tt, 'Glicemia', _glicemia),
       const SizedBox(height: 24),
       _sezione(tt, 'Test di risonanza', _risonanza),
     ]);
