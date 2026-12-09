@@ -18,10 +18,6 @@ class EcgRif {
   bool get fuori => avviso != null;
 }
 
-const String kEcgRifFonte =
-    'Soglie dal consenso internazionale sull\'ECG negli atleti (Drezner, Sharma e altri, Br J Sports Med 2017;51:704). '
-    'Valgono per l\'ECG a 12 derivazioni: qui sono applicate a una derivazione sola, quindi sono un\'indicazione e non un giudizio.';
-
 /// PR: oltre 200 ms e' un blocco di primo grado, di solito benigno negli atleti;
 /// da 400 ms in su va valutato. Sotto 120 ms conta solo con l'onda delta.
 EcgRif? ecgRifPr(double? ms) {

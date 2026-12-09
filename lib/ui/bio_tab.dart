@@ -408,12 +408,6 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
       Text('Tacogramma', style: tt.titleMedium),
       const SizedBox(height: 4),
       TacoView(rrMs: rr, marcatori: marc),
-      Text(
-        marc.isEmpty
-            ? 'Il tempo si ricostruisce sommando gli intervalli RR.'
-            : 'Le linee verticali segnano l\'inizio di ogni ciclo di respiro (inspirazione). Il tempo si ricostruisce sommando gli intervalli RR, quindi è approssimato.',
-        style: tt.bodySmall,
-      ),
       const SizedBox(height: 12),
     ]);
     final h = rr.length >= 20 ? analyzeHrv(rr) : null;
@@ -447,14 +441,6 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
         ),
       ));
     }
-    w.addAll([
-      const SizedBox(height: 8),
-      Text(
-        'Sono le stesse misure del test fasico, sull\'intera sessione. Con respiro guidato LF e ampiezza dipendono dal ritmo scelto, quindi vanno confrontate tra sessioni con lo stesso schema, non tra schemi diversi. '
-        'L\'ECG completo (battito medio, intervalli) è nella scheda ECG.',
-        style: tt.bodySmall,
-      ),
-    ]);
     return w;
   }
 

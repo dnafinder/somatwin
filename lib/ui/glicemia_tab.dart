@@ -154,6 +154,7 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
     final s = _series;
     if (a == null || s == null) return _empty();
     final tt = Theme.of(context).textTheme;
+    final mage = a.hasMetrics ? cgmMageSteps(a) : const <CgmMageStep>[];
     return ListView(
       padding: EdgeInsets.fromLTRB(12, 12, 12, 32 + MediaQuery.of(context).viewPadding.bottom),
       children: [
@@ -166,7 +167,12 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
         else ...[
           _flagsCard(a, tt),
           _rangeCard(a, tt),
-          _chartCard('Andamento del periodo', 'Fascia verde: 70-180 mg/dL', 190, _TracePainter(a), tt),
+          _chartCard(
+              'Andamento del periodo',
+              mage.isEmpty ? 'Fascia verde: 70-180 mg/dL' : 'Fascia verde: 70-180 mg/dL. In colore le escursioni del MAGE: arancio in salita, blu in discesa.',
+              190,
+              _TracePainter(a, mage),
+              tt),
           if (a.spikes.length >= 5)
             _chartCard(
                 'Spike glicemici',
@@ -888,7 +894,8 @@ class _RifPainter extends CustomPainter {
 
 class _TracePainter extends CustomPainter {
   final CgmAnalysis a;
-  _TracePainter(this.a);
+  final List<CgmMageStep> mage;
+  _TracePainter(this.a, this.mage);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -938,10 +945,20 @@ class _TracePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round
         ..color = _cTrace,
     );
+    for (final m in mage) {
+      canvas.drawLine(
+        Offset(p.px(m.t0), p.py(math.min(math.max(m.g0, 40.0), ymax))),
+        Offset(p.px(m.t1), p.py(math.min(math.max(m.g1, 40.0), ymax))),
+        Paint()
+          ..strokeWidth = 2.4
+          ..strokeCap = StrokeCap.round
+          ..color = m.up ? _cHigh2 : _cBlue,
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _TracePainter old) => old.a != a;
+  bool shouldRepaint(covariant _TracePainter old) => old.a != a || old.mage != mage;
 }
 
 class _AgpPainter extends CustomPainter {

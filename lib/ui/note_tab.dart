@@ -122,6 +122,69 @@ class NoteTab extends StatelessWidget {
           'Per la T: inversione di almeno 1 mm in due o più derivazioni contigue, escluse aVR, III e V1. '
           'La fascia registra una sola derivazione: queste soglie non si applicano e per R, P e T non è indicato nessun riferimento.',
     ),
+    (
+      'Limiti della misura',
+      'Una sola derivazione a 130 Hz: gli intervalli hanno un\'incertezza di qualche millisecondo. '
+          'La fine dell\'onda T non ha una definizione unica: qui è presa con il metodo della tangente, che dà QT un po\' più brevi del metodo della soglia, quindi QT e QTc vanno letti come indicativi. '
+          'Punto J e tratto ST sono misurati rispetto alla riga isoelettrica prima del QRS, su una sola derivazione: non sono confrontabili con le soglie dell\'ECG a 12 derivazioni. '
+          'Il respiro dal ritmo e quello dall\'ampiezza di R non sempre coincidono.',
+    ),
+    (
+      'Battiti atipici',
+      'I battiti atipici (ectopici, mancati, in più) sono riconosciuti con l\'algoritmo di Lipponen e Tarvainen (2019) e non entrano nelle misure di variabilità.',
+    ),
+  ];
+
+  static const List<(String, String)> _hrv = [
+    (
+      'Metodo',
+      'Intervalli RR in millisecondi dal file importato o dalla registrazione ECG. Battiti che si scostano di oltre il 20% dalla mediana mobile su 5 battiti '
+          'sono sostituiti per interpolazione lineare. Una misura compare solo se la durata della lettura la rende valida: '
+          'FC e IBI da 30 s; RMSSD, pNN50, HF e SD1 da 60 s; LF, SDNN, SD2, picco dominante, indice di Baevsky e coerenza da 120 s; '
+          'VLF e potenza totale con VLF da 300 s; entropia campionaria da 200 battiti; DFA da circa 1000 battiti. '
+          'RSA, E/I e coerenza si calcolano solo nel fasico, a respiro guidato. '
+          'La classe della FC a riposo usa le tabelle di Pino Di Ionna (clinostatismo) e solo per il tonico. '
+          'Non sono presenti altre fasce di riferimento, né giudizi clinici.',
+    ),
+    (
+      'Spettro',
+      'Spettro con il metodo di Welch su tacogramma ricampionato a 4 Hz (spline cubica). '
+          'Le bande sono VLF, LF e HF; la VLF vale da 300 s. LF e HF normalizzate sono rapportate alla loro somma.',
+    ),
+    (
+      'Respirazione e aritmia sinusale',
+      'Hanno senso con respiro guidato a ritmo noto, quindi solo nel fasico. Nel tonico a respiro libero i cicli del tacogramma possono essere oscillazioni lente e non atti respiratori.',
+    ),
+    (
+      'Riferimento Voss 2015',
+      'Mediana [Q1-Q3] della coorte KORA S4 di persone sane (Voss et al., PLoS ONE 2015;10(3):e0118308, doi 10.1371/journal.pone.0118308), registrazioni di 5 minuti da supini. '
+          '«Sotto Q1», «tra Q1 e Q3», «sopra Q3» indicano solo la posizione: per costruzione un quarto dei sani sta sotto Q1 e un quarto sopra Q3, '
+          'non è un intervallo di normalità. Il tonico è da seduto: il confronto è indicativo. '
+          'Le righe «(Voss)» usano la pipeline spettrale dell\'articolo e non sono fuse con quelle di Welch. '
+          'La DFA segue il calcolo dell\'articolo, con tutte le scale intere, anche con meno di 1000 battiti dove la tabella principale la esclude.',
+    ),
+    (
+      'Confronto tonico e fasico',
+      'Letture fatte a ore, posture o condizioni diverse non sono confrontabili del tutto: RMSSD e FC variano con ora, postura, pasto e movimento. '
+          'La variazione è (fasico − tonico) / tonico.',
+    ),
+    (
+      'Storico',
+      'La media settimanale di ln RMSSD con almeno 3 letture è l\'indicazione di Plews et al., Int J Sports Physiol Perform 2014. '
+          'Nessuna soglia: conta la propria linea di base.',
+    ),
+  ];
+
+  static const List<(String, String)> _bio = [
+    (
+      'Misure',
+      'Sono le stesse misure del test fasico, sull\'intera sessione. Con respiro guidato LF e ampiezza dipendono dal ritmo scelto, quindi vanno confrontate tra sessioni con lo stesso schema, non tra schemi diversi. '
+          'L\'ECG completo (battito medio, intervalli) è nella scheda ECG.',
+    ),
+    (
+      'Tacogramma',
+      'Il tempo si ricostruisce sommando gli intervalli RR, quindi è approssimato. Le linee verticali segnano l\'inizio di ogni ciclo di respiro (inspirazione).',
+    ),
   ];
 
   Widget _sezione(TextTheme tt, String titolo, List<(String, String)> voci) => Column(
@@ -145,7 +208,11 @@ class NoteTab extends StatelessWidget {
       const SizedBox(height: 24),
       _sezione(tt, 'Glicemia', _glicemia),
       const SizedBox(height: 24),
+      _sezione(tt, 'HRV', _hrv),
+      const SizedBox(height: 24),
       _sezione(tt, 'Test di risonanza', _risonanza),
+      const SizedBox(height: 24),
+      _sezione(tt, 'Biofeedback', _bio),
     ]);
   }
 }

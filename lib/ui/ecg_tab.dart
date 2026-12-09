@@ -619,17 +619,6 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       _riga('Onde T positive', _v(a.tPositive, 0, '%'), tt),
       _rigaRif('Punto J', _v(a.ampJ, 0, 'µV'), ecgRifJ(a.ampJ), tt, cs),
       _riga('ST a 60 ms da J', _v(a.st60, 0, 'µV'), tt),
-      const SizedBox(height: 8),
-      Text(kEcgRifFonte, style: tt.bodySmall),
-      const SizedBox(height: 8),
-      Text(
-        'Una sola derivazione a 130 Hz: gli intervalli hanno un\'incertezza di qualche millisecondo. '
-        'La fine dell\'onda T non ha una definizione unica: qui è presa con il metodo della tangente, che dà QT un po\' più brevi del metodo della soglia, quindi QT e QTc vanno letti come indicativi. '
-        'Il respiro dal ritmo e quello dall\'ampiezza di R non sempre coincidono. '
-        'I battiti atipici (ectopici, mancati, in più) sono riconosciuti con l\'algoritmo di Lipponen e Tarvainen (2019) e non entrano nelle misure di variabilità. '
-        'Punto J e tratto ST sono misurati rispetto alla riga isoelettrica prima del QRS, su una sola derivazione: non sono confrontabili con le soglie dell\'ECG a 12 derivazioni.',
-        style: tt.bodySmall,
-      ),
     ]);
     return w;
   }

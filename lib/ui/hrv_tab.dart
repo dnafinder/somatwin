@@ -526,7 +526,6 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
         if (p != null) ..._readingSection('Fasico', p, 'fasico', tt),
         if (t != null && p != null) ..._compareSection(t, p, tt),
         if (_hist.length >= 2) _historyCard(tt),
-        _notes(tt),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           OutlinedButton.icon(
@@ -759,7 +758,6 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       }
       children.add(_card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Dominio della frequenza', style: tt.titleSmall),
-        const Text('Spettro con il metodo di Welch su tacogramma ricampionato a 4 Hz (spline cubica).'),
         const SizedBox(height: 8),
         _tiles(ft),
         if (lfOk)
@@ -821,7 +819,6 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       if (rrows.isNotEmpty) {
         children.add(_card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Respirazione e aritmia sinusale', style: tt.titleSmall),
-          const Text('Con respiro guidato a ritmo noto.'),
           _rowsTable('', rrows, tt),
           if (r.peaks.length >= 2) _chart('Cicli respiratori', 'Frequenza cardiaca ricostruita; triangoli ai massimi di ogni ciclo', 170, _RsaPainter(r), tt),
           if (r.peaks.length >= 3)
@@ -871,15 +868,6 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Dinamica non lineare e riferimento Voss 2015', style: tt.titleSmall),
       _vossTable(v, 'nonlineare', tt),
-      const SizedBox(height: 8),
-      Text(
-        'Mediana [Q1-Q3] della coorte KORA S4 di persone sane (Voss et al., PLoS ONE 2015), registrazioni di 5 minuti da supini. '
-        '"Sotto Q1", "tra Q1 e Q3", "sopra Q3" indicano solo la posizione: per costruzione un quarto dei sani sta sotto Q1 e un quarto sopra Q3, '
-        'non è un intervallo di normalità. Il tonico è da seduto: il confronto è indicativo. '
-        'Le righe "(Voss)" usano la pipeline spettrale dell\'articolo e non sono fuse con quelle di Welch. '
-        'La DFA segue il calcolo dell\'articolo, con tutte le scale intere, anche con meno di 1000 battiti dove la tabella principale la esclude.',
-        style: tt.bodySmall,
-      ),
     ]));
   }
 
@@ -919,9 +907,6 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
               _PSeries(p.rr, _cP, _cPd, 'fasico', hrvReportable(p, 'SD2', role: 'fasico') ? p : null),
             ]),
             tt),
-        const Text(
-          'Letture fatte a ore o in condizioni diverse non sono confrontabili del tutto: RMSSD e FC variano con ora, postura, pasto e movimento.',
-        ),
       ])),
     ];
   }
@@ -952,30 +937,6 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
           _HistoryPainter(pts, roll, (q) => q.lnRmssd, _cP), tt),
       _chart('FC mediana (bpm)', 'Punti: singole letture. Linea: media dei $kHrvFinestraGiorni giorni precedenti', 150,
           _HistoryPainter(pts, rollFc, (q) => q.fc, _cT), tt),
-      Text(
-        'Letture fatte a ore, posture o condizioni diverse non sono confrontabili del tutto. '
-        'La media settimanale di ln RMSSD con almeno 3 letture è l\'indicazione di Plews et al., Int J Sports Physiol Perform 2014. '
-        'Nessuna soglia: conta la propria linea di base.',
-        style: tt.bodySmall,
-      ),
-    ]));
-  }
-
-  Widget _notes(TextTheme tt) {
-    return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Metodo', style: tt.titleSmall),
-      const SizedBox(height: 4),
-      Text(
-        'Intervalli RR in millisecondi dal file importato o dalla registrazione ECG. Battiti che si scostano di oltre il 20% dalla mediana mobile su 5 battiti '
-        'sono sostituiti per interpolazione lineare. Una misura compare solo se la durata della lettura la rende valida: '
-        'FC e IBI da 30 s; RMSSD, pNN50, HF e SD1 da 60 s; LF, SDNN, SD2, picco dominante, indice di Baevsky e coerenza da 120 s; '
-        'VLF e potenza totale con VLF da 300 s; entropia campionaria da 200 battiti; DFA da circa 1000 battiti. '
-        'RSA, E/I e coerenza si calcolano solo nel fasico, a respiro guidato. '
-        'La classe della FC a riposo usa le tabelle di Pino Di Ionna (clinostatismo) e solo per il tonico. '
-        'Il riferimento per sesso ed età è quello di Voss et al., PLoS ONE 2015;10(3):e0118308, doi 10.1371/journal.pone.0118308. '
-        'Non sono presenti altre fasce di riferimento, né giudizi clinici.',
-        style: tt.bodySmall,
-      ),
     ]));
   }
 }

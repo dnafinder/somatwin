@@ -449,6 +449,30 @@ class CgmDay {
   });
 }
 
+/// Un passo di 5 minuti contato come escursione dal MAGE: più ampio della deviazione standard del suo giorno.
+class CgmMageStep {
+  final double t0, g0, t1, g1; // minuti dall'origine e glicemia (mg/dL) agli estremi
+  const CgmMageStep(this.t0, this.g0, this.t1, this.g1);
+  bool get up => g1 > g0;
+}
+
+/// Passi che entrano nel MAGE, con la stessa regola del calcolo: giorni di calendario validi (almeno tre),
+/// coppie consecutive sulla griglia, differenza oltre la SD del giorno. Vuota se il MAGE non è calcolabile.
+List<CgmMageStep> cgmMageSteps(CgmAnalysis a) {
+  if (!a.v.containsKey('MAGE_n+') || a.calDays.length < kCgmMinDaysDaily) return const [];
+  final out = <CgmMageStep>[];
+  for (final d in a.calDays) {
+    final sdd = cgmSd(d.g);
+    if (!sdd.isFinite) continue;
+    final o = d.day * 1440.0;
+    for (var i = 1; i < d.g.length; i++) {
+      final p = d.g[i - 1], c = d.g[i];
+      if (p.isFinite && c.isFinite && (c - p).abs() > sdd) out.add(CgmMageStep(o + d.tm[i - 1], p, o + d.tm[i], c));
+    }
+  }
+  return out;
+}
+
 /// Uno spike glicemico (definizione di Ginart e Loesche, preprint 2026).
 class CgmSpike {
   final double base;
