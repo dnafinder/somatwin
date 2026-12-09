@@ -80,6 +80,31 @@ void main() {
       expect(const BioSchema('a', 5, 0, 8, 0).forma, 'a onda, asimmetrico');
     });
 
+    test('contatore X/N per tappa', () {
+      const f = BioSchema('f', 5, 0, 5, 0);
+      expect(f.contatore(0), '1/5');
+      expect(f.contatore(0.99), '1/5');
+      expect(f.contatore(1.0), '2/5');
+      expect(f.contatore(4.99), '5/5');
+      expect(f.contatore(5.0), '1/5');
+      expect(f.contatore(9.99), '5/5');
+      expect(f.contatore(10.0), '1/5');
+      expect(f.tappa(7).fase, BioFase.espira);
+      const b = BioSchema('b', 4, 1, 8, 1);
+      expect(b.contatore(4.2), '1/1');
+      expect(b.contatore(5.0), '1/8');
+      expect(b.contatore(12.9), '8/8');
+      expect(b.contatore(13.5), '1/1');
+      const w = BioSchema('w', 4, 7, 8, 0);
+      expect(w.contatore(10.5), '7/7');
+      expect(w.contatore(11.0), '1/8');
+      expect(w.contatore(18.99), '8/8');
+      expect(w.contatore(19.0), '1/4');
+      const r = BioSchema('r', 4.6, 0, 4.6, 0);
+      expect(r.contatore(0), '1/4,6');
+      expect(r.contatore(4.5), '5/4,6');
+    });
+
     test('4-7-8 presente', () {
       final x = kBioPredefiniti.firstWhere((e) => e.nome == 'Sonno di Weil');
       expect(x.cicloS, 19);

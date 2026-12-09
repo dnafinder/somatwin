@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
@@ -68,20 +70,24 @@ class _PacerViewState extends State<PacerView> with SingleTickerProviderStateMix
     return SizedBox(
       height: 220,
       width: double.infinity,
-      child: Stack(alignment: Alignment.center, children: [
-        AnimatedBuilder(
+      child: AnimatedBuilder(
           animation: _c,
           builder: (context, _) {
             final t = _c.value * s.cicloS;
-            return CustomPaint(
-              size: Size.infinite,
-              painter: _PacerPainter(s.livello(t), colorePerFase(s.fase(t))),
-            );
+            final f = s.fase(t);
+            final col = colorePerFase(f);
+            final th = Theme.of(context).textTheme;
+            return Stack(alignment: Alignment.center, children: [
+              CustomPaint(size: Size.infinite, painter: _PacerPainter(s.livello(t), col)),
+              Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(testoPerFase(f), style: th.titleLarge?.copyWith(color: col)),
+                Text(s.contatore(t),
+                    style: th.headlineMedium?.copyWith(
+                        color: col, fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()])),
+              ]),
+            ]);
           },
-        ),
-        Text(testoPerFase(_fase),
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(color: colorePerFase(_fase))),
-      ]),
+      ),
     );
   }
 }

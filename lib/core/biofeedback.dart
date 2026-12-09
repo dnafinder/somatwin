@@ -68,6 +68,28 @@ class BioSchema {
     return BioFase.trattieniVuoto;
   }
 
+  /// Tappa corrente al tempo [t]: quale, da quanti secondi dura e quanto dura in tutto.
+  ({BioFase fase, double trascorsoS, double durataS}) tappa(double t) {
+    final u = _u(t);
+    if (u < inS) return (fase: BioFase.inspira, trascorsoS: u, durataS: inS);
+    if (u < inS + pienoS) return (fase: BioFase.trattieniPieno, trascorsoS: u - inS, durataS: pienoS);
+    if (u < inS + pienoS + outS) {
+      return (fase: BioFase.espira, trascorsoS: u - inS - pienoS, durataS: outS);
+    }
+    return (fase: BioFase.trattieniVuoto, trascorsoS: u - inS - pienoS - outS, durataS: vuotoS);
+  }
+
+  /// Contatore "X/N": X è il secondo in corso nella tappa (1, 2, ...), N la durata della tappa.
+  /// Con durata non intera N ha una cifra decimale (virgola) e X arriva al primo intero sopra N.
+  String contatore(double t) {
+    final k = tappa(t);
+    final tot = k.durataS.ceil();
+    final x = (k.trascorsoS.floor() + 1).clamp(1, tot).toInt();
+    final intera = (k.durataS - k.durataS.roundToDouble()).abs() < 1e-9;
+    final n = intera ? '${k.durataS.round()}' : k.durataS.toStringAsFixed(1).replaceAll('.', ',');
+    return '$x/$n';
+  }
+
   /// Riempimento del polmone (0 vuoto, 1 pieno) al tempo [t]: coseno in salita e in discesa, fermo durante le trattenute.
   double livello(double t) {
     final u = _u(t);
