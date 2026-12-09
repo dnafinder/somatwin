@@ -589,7 +589,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  static const List<Color> _cFasce = [Color(0xFFD9534F), Color(0xFFE0A100), Color(0xFF3FA34D), Color(0xFF3E8EDE)];
+  static const List<Color> _cFasce = [Color(0xFFE5655F), Color(0xFFE8B000), Color(0xFF4CC15C), Color(0xFF5AB0FF)];
 
   Widget _scoreTile(HrvScore sc, TextTheme tt) {
     final f = hrvScoreFascia(sc.punteggio);
@@ -612,7 +612,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
-              color: c.withAlpha(46),
+              color: c.withAlpha(60),
               border: Border.all(color: c),
               borderRadius: BorderRadius.circular(6),
             ),
@@ -638,7 +638,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
                       child: Container(
                         margin: EdgeInsets.only(right: i < 3 ? 2 : 0),
                         decoration: BoxDecoration(
-                          color: _cFasce[i].withAlpha(i == f ? 230 : 90),
+                          color: _cFasce[i].withAlpha(i == f ? 255 : 130),
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -650,7 +650,13 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
                 top: 2,
                 width: 4,
                 height: 20,
-                child: Container(decoration: BoxDecoration(color: Theme.of(context).colorScheme.onSurface, borderRadius: BorderRadius.circular(2))),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    border: Border.all(color: Theme.of(context).colorScheme.surface),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
               ),
             ]),
           );
