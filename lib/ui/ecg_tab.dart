@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../core/ecg.dart';
@@ -60,6 +61,10 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   bool _appenaSalvata = false;
   EcgSalvato? _ultima;
   _Modo _modo = _Modo.tonico;
+
+  /// Serie RR importata da file per la frammentazione (non salvata nello storico).
+  List<double>? _impRr;
+  String _impNome = '';
   int _durFas = 120;
   _Modo _modoRec = _Modo.tonico;
   int _durRec = kEcgSecondi;
@@ -450,6 +455,39 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     });
   }
 
+  Future<void> _importaFram() async {
+    void dillo(String m) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    }
+
+    final f = await FilePicker.pickFile();
+    if (f == null) return;
+    try {
+      final all = hrvReadExport(await f.readAsBytes(), fileName: f.name);
+      var best = all.first;
+      for (final r in all) {
+        if (r.rr.length > best.rr.length) best = r;
+      }
+      if (best.rr.length < kFragMinBeats) {
+        dillo('Servono almeno $kFragMinBeats battiti: questo file ne ha ${best.rr.length}.');
+        return;
+      }
+      if (best.rr.length > 6000) {
+        dillo('Troppo lungo (${best.rr.length} battiti): importa un tratto di circa 20 minuti, fino a 6000 battiti.');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _impRr = best.rr;
+        _impNome = best.name;
+      });
+    } on HrvImportException catch (e) {
+      dillo(e.message);
+    } catch (e) {
+      dillo('Importazione non riuscita: $e');
+    }
+  }
+
   void _annulla() {
     _scan?.cancel();
     setState(() => _f = _Fase.riposo);
@@ -695,6 +733,23 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
                 ChoiceChip(label: Text(t), selected: _modo == m, onSelected: (_) => setState(() => _modo = m)),
             ]),
             if (_modo == _Modo.frammentazione) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _importaFram,
+                icon: const Icon(Icons.upload_file),
+                label: const Text('Importa un file RR'),
+              ),
+              if (_impRr != null) ...[
+                const SizedBox(height: 12),
+                Text('File importato: $_impNome', style: tt.bodySmall),
+                FragView(rr: _impRr!),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(onPressed: () => setState(() => _impRr = null), child: const Text('Chiudi')),
+                ),
+              ],
+            ],
+            if (_modo == _Modo.frammentazione) ...
               const SizedBox(height: 12),
               Text(
                 'Circa 20 minuti, seduto e fermo, respiro spontaneo: oltre mille battiti. '
