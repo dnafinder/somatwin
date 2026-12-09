@@ -47,10 +47,6 @@ class _M {
 }
 
 const List<_M> _tempo = [
-  _M('IBI medio', 'RR_medio', 'ms', 0),
-  _M('IBI mediano', 'RR_mediano', 'ms', 0),
-  _M('IBI minimo', 'RR_min', 'ms', 0),
-  _M('IBI massimo', 'RR_max', 'ms', 0),
   _M('SDNN', 'SDNN', 'ms', 1),
   _M('RMSSD', 'RMSSD', 'ms', 1),
   _M('ln RMSSD', 'lnRMSSD', '', 2),
@@ -722,7 +718,8 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       _tiles(tiles),
       _rowsTable('', timeRows, tt),
       if (voss != null) _vossTable(voss, 'tempo', tt),
-      _chart('Distribuzione degli RR', 'Densità, boxplot (mediana in arancione) e battiti singoli', 150, _RainPainter(r.rr, null, la: role, ca: tonic ? _cT : _cP), tt),
+      _chart('Distribuzione degli RR', 'Densità, boxplot (mediana arancione, media bianca) e battiti singoli', 210 * kLabelScale,
+          _RainPainter(r.rr, null, la: role, ca: tonic ? _cT : _cP, stats: true), tt),
       _chart('Tacogramma', 'Intervalli RR nel tempo; in rosso i battiti corretti (valore originale)', 160, _TachoPainter(r), tt),
       if (r.durata >= 40) _chart('Andamento nel tempo', 'RMSSD (magenta, asse a sinistra) e FC (blu, asse a destra) su finestra mobile', 160, _TrendPainter(r), tt),
       _rowsTable('Prima e seconda metà', _rows(r, _meta, role), tt),
@@ -900,7 +897,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
               TextSpan(text: l.$2),
             ])),
           ),
-        _chart('Raincloud degli RR', 'Densità, boxplot (mediana in arancione) e battiti singoli; tonico sopra, fasico sotto', 230, _RainPainter(t.rr, p.rr), tt),
+        _chart('Raincloud degli RR', 'Densità, boxplot (mediana arancione, media bianca) e battiti singoli; tonico sopra, fasico sotto', 270 * kLabelScale, _RainPainter(t.rr, p.rr), tt),
         _chart('Poincaré sovrapposti', 'Blu il tonico, magenta il fasico; ellisse solo se SD2 è valida; in verde l\'area comune', 300,
             _PoincarePainter([
               _PSeries(t.rr, _cT, _cTd, 'tonico', hrvReportable(t, 'SD2', role: 'tonico') ? t : null),
@@ -1388,7 +1385,8 @@ class _RainPainter extends CustomPainter {
   final List<double>? b; // fasico; assente: una sola riga
   final String la;
   final Color ca;
-  _RainPainter(this.a, this.b, {this.la = 'tonico', this.ca = _cT});
+  final bool stats; // seconda riga con minimo, media, mediana e massimo
+  _RainPainter(this.a, this.b, {this.la = 'tonico', this.ca = _cT, this.stats = false});
 
   List<double> _sub(List<double> v, int max) {
     if (v.length <= max) return v;
@@ -1419,7 +1417,7 @@ class _RainPainter extends CustomPainter {
       final data = rows[r].$1;
       final col = rows[r].$2;
       final top = p.top + r * rowH;
-      final base = top + rowH * 0.46;
+      final base = top + rowH * 0.60;
       final kd = hrvKde1(_sub(data, 800), xs);
       var km = 0.0;
       for (final v in kd) {
@@ -1427,7 +1425,7 @@ class _RainPainter extends CustomPainter {
       }
       final path = Path()..moveTo(p.px(lo), base);
       for (var i = 0; i < xs.length; i++) {
-        path.lineTo(p.px(xs[i]), base - kd[i] / km * rowH * 0.40);
+        path.lineTo(p.px(xs[i]), base - kd[i] / km * rowH * 0.34);
       }
       path.lineTo(p.px(hi), base);
       path.close();
@@ -1444,7 +1442,7 @@ class _RainPainter extends CustomPainter {
       final q1 = hrvPercentile(data, 25), q2 = hrvPercentile(data, 50), q3 = hrvPercentile(data, 75);
       final iqr = q3 - q1;
       final wl = sorted.firstWhere((v) => v >= q1 - 1.5 * iqr), wh = sorted.lastWhere((v) => v <= q3 + 1.5 * iqr);
-      final yb = top + rowH * 0.56, hb = rowH * 0.10;
+      final yb = top + rowH * 0.68, hb = rowH * 0.08;
       final ln = Paint()
         ..color = _cLine
         ..strokeWidth = 1.2
@@ -1459,19 +1457,41 @@ class _RainPainter extends CustomPainter {
           ..color = const Color(0xFFF28C28)
           ..strokeWidth = 2.4,
       );
+      var mean = 0.0;
+      for (final v in data) {
+        mean += v;
+      }
+      mean /= data.length;
+      canvas.drawCircle(Offset(p.px(mean), yb), 3.4, Paint()..color = const Color(0xFFFFFFFF));
+      canvas.drawCircle(
+        Offset(p.px(mean), yb),
+        3.4,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = _cLine,
+      );
       // battiti singoli con jitter deterministico
       final pts = _sub(data, 400);
       final dp = Paint()..color = col.withAlpha(120);
       for (var i = 0; i < pts.length; i++) {
         final j = (i * 0.6180339887) % 1.0;
-        canvas.drawCircle(Offset(p.px(pts[i]), top + rowH * (0.66 + 0.28 * j)), 1.8, dp);
+        canvas.drawCircle(Offset(p.px(pts[i]), top + rowH * (0.76 + 0.20 * j)), 1.8, dp);
       }
       _hl(canvas, '${rows[r].$3} · ${data.length} battiti', Offset(p.left + 4, top + 9 * kLabelScale), color: col);
+      if (stats) {
+        _hl(
+          canvas,
+          'min ${hrvFx(sorted.first, 0)} · media ${hrvFx(mean, 0)} · mediana ${hrvFx(q2, 0)} · max ${hrvFx(sorted.last, 0)} ms',
+          Offset(p.left + 4, top + 22 * kLabelScale),
+          color: col,
+        );
+      }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _RainPainter old) => old.a != a || old.b != b || old.la != la || old.ca != ca;
+  bool shouldRepaint(covariant _RainPainter old) => old.a != a || old.b != b || old.la != la || old.ca != ca || old.stats != stats;
 }
 
 class _BandsPainter extends CustomPainter {
