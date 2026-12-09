@@ -167,15 +167,14 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     final durs = [for (var k = 0; k < e.gradini.length; k++) e.inizi[k + 1] - e.inizi[k]];
     final uguali = durs.every((d) => (d - durs.first).abs() < 0.5);
     final durGrad = uguali
-        ? '${durs.first.round()} s ciascuno.'
-        : 'Ogni gradino dura circa 3 minuti, completati a respiri interi: ${durs.reduce((a, b) => a < b ? a : b).round()}–${durs.reduce((a, b) => a > b ? a : b).round()} s, così il ritmo cambia a espirazione finita.';
+        ? '${durs.first.round()} s ciascuno'
+        : '${durs.reduce((a, b) => a < b ? a : b).round()}–${durs.reduce((a, b) => a > b ? a : b).round()} s ciascuno';
     final w = <Widget>[
       Text('Frequenza di risonanza', style: tt.titleMedium),
       const SizedBox(height: 4),
       Text(
-        'Protocollo a gradini (Lehrer): ${e.gradini.length} ritmi da ${n(e.gradini.first.atti, 1)} a ${n(e.gradini.last.atti, 1)} atti/min. $durGrad '
-        'Si analizza ogni gradino tranne i primi ${kRisoScartoS.round()} s, di assestamento al nuovo ritmo. '
-        'La letteratura non indica un ritmo migliore in assoluto e il risultato di una seduta può cambiare da un giorno all\'altro: è un\'indicazione, non una misura definitiva.',
+        'Protocollo a gradini (Lehrer): ${e.gradini.length} ritmi da ${n(e.gradini.first.atti, 1)} a ${n(e.gradini.last.atti, 1)} atti/min, $durGrad, primi ${kRisoScartoS.round()} s scartati. '
+        'Una seduta è un\'indicazione, non una misura definitiva.',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 12),
@@ -191,8 +190,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       w.add(const SizedBox(height: 4));
       w.add(Text(
         e.concordi
-            ? 'Potenza LF e ampiezza picco-valle della frequenza cardiaca sono massime allo stesso ritmo.'
-            : 'Potenza LF massima a ${n(e.perLf, 1)} atti/min, ampiezza picco-valle massima a ${n(e.perRsa, 1)} atti/min: i due criteri non coincidono, il candidato è il ritmo che li rende entrambi alti.',
+            ? 'LF e ampiezza sono massime allo stesso ritmo.'
+            : 'LF massima a ${n(e.perLf, 1)} atti/min, ampiezza massima a ${n(e.perRsa, 1)}: i criteri non coincidono.',
         style: tt.bodyMedium,
       ));
       if (e.aEstremo) {
@@ -211,7 +210,6 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         marcatori: [for (var k = 0; k < e.gradini.length; k++) e.inizi[k]],
         etichette: [for (final g in e.gradini) g.atti.toStringAsFixed(1)],
       ),
-      Text('Le linee verticali sono i gradini, con il ritmo guidato in atti/min. Il tempo si ricostruisce sommando gli intervalli.', style: tt.bodySmall),
       const SizedBox(height: 12),
       SizedBox(
         height: 190,
@@ -219,7 +217,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         child: CustomPaint(painter: _RisoPainter(e, cs.primary, const Color(0xFFE040D0), cs.onSurface, cs.outlineVariant)),
       ),
       const SizedBox(height: 4),
-      Text('Barre piene: potenza LF (colore del tema) e ampiezza picco-valle (magenta), ciascuna rapportata al massimo dei gradini validi. Barre vuote: gradino non valido.', style: tt.bodySmall),
+      Text('Potenza LF (colore del tema) e ampiezza picco-valle (magenta), in % del massimo. Barre vuote: gradino non valido.', style: tt.bodySmall),
       const SizedBox(height: 8),
     ]);
     bool forte(RisoGradino g) => m != null && g.atti == m;
@@ -293,10 +291,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       ),
       const SizedBox(height: 4),
       Text(
-        'Spettro della frequenza cardiaca in ogni gradino: in orizzontale la frequenza in Hz (0,1 Hz sono 6 respiri al minuto), in verticale quanta oscillazione c\'è a quella frequenza, con la stessa scala per tutti i gradini. '
-        'La linea verticale è il ritmo del pacer e la fascia colorata il suo intorno, ±${kRisoBandaHz.toString().replaceAll('.', ',')} Hz. '
-        'Un picco sulla linea vuol dire che il cuore segue il respiro guidato. '
-        'Con circa 130 s la risoluzione dello spettro è di 0,008 Hz, la stessa distanza che separa due ritmi vicini: per questo si misura la potenza nella fascia del pacer e non la posizione del picco.',
+        'Spettro per gradino, frequenza in Hz. Linea: ritmo del pacer. Fascia: ±${kRisoBandaHz.toString().replaceAll('.', ',')} Hz.',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 8),
@@ -312,10 +307,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       ),
       const SizedBox(height: 4),
       Text(
-        'Al pacer: potenza nella fascia del pacer. Quota: la sua percentuale sulla potenza totale da 0,003 a 0,4 Hz. '
-        'RMSSD e SDNN sono del tratto analizzato. Il ritmo candidato è evidenziato.'
-        '${fuori ? ' * Il respiro misurato non segue il pacer: il gradino non entra nella scelta del ritmo.' : ''} '
-        'È una sola seduta, con circa due minuti per ritmo: le differenze piccole fra ritmi vicini non vanno lette come reali.',
+        'Al pacer: potenza nella fascia del pacer. Quota: sua % sul totale. Evidenziato: candidato.'
+        '${fuori ? ' * Respiro fuori dal pacer: gradino escluso dalla scelta.' : ''}',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 12),
@@ -368,10 +361,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       }),
       const SizedBox(height: 4),
       Text(
-        'Ogni intervallo RR contro il successivo (ms), con gli stessi assi in tutte le tessere. L\'ellisse è a una deviazione standard: '
-        'SD1 misura la variabilità da un battito al successivo, SD2 quella lungo la diagonale. '
-        'Con un respiro lento e regolare la nuvola si dispone a ellisse e cresce con l\'ampiezza dell\'oscillazione. '
-        'Dice poco di più di RMSSD e SDNN: serve per vedere la forma.',
+        'RR contro RR successivo (ms), stessi assi. Ellisse a 1 SD.',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 12),
@@ -390,9 +380,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       ),
       const SizedBox(height: 4),
       Text(
-        'Il colore è la potenza (dal viola al giallo) tra 0,04 e 0,16 Hz; la linea tratteggiata è il ritmo del pacer in ogni gradino. '
-        'Finestre di 64 s sovrapposte al 90%: la risoluzione in frequenza è di 0,016 Hz, circa il doppio della distanza fra due ritmi vicini, '
-        'e ai cambi di gradino la banda si sfuma per circa un minuto. Mostra se la potenza segue il pacer lungo la seduta, non separa i ritmi adiacenti.',
+        'Colore: potenza tra 0,04 e 0,16 Hz. Tratteggio: ritmo del pacer.',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 12),
