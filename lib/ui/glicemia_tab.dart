@@ -371,9 +371,38 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
       return _chartCard(title, sub, 8 + r.length * 46 * kLabelScale, _RifPainter(a, r), tt);
     }
 
+    final v = a.v;
+    final lun = <(String, double)>[];
+    void len(String label, double? x) {
+      if (x != null) lun.add((label, x.abs()));
+    }
+
+    len('SD', v['SD']);
+    len('Intervallo interquartile (IQR)', v['IQR']);
+    len('MAGE in salita', v['MAGE+']);
+    len('MAGE in discesa', v['MAGE-']);
+    len('MAGE', v['MAGE']);
+    len('MODD', v['MODD_paper']);
+    len('CONGA 1 h', v['CONGA1_paper']);
+    len('CONGA 2 h', v['CONGA2_paper']);
+    len('CONGA 4 h', v['CONGA4_paper']);
+    len('Asse maggiore di Poincaré (a)', v['Poincare_a']);
+    len('Asse minore di Poincaré (b)', v['Poincare_b']);
+    len('SD1 a 60 min', v['Ell60_SD1']);
+    len('SD2 a 60 min', v['Ell60_SD2']);
+    if (v['Max'] != null && v['Min'] != null) len('Massimo meno minimo', v['Max']! - v['Min']!);
+    final livelli = <Widget>[
+      if (['Min', 'Max', 'P5', 'P25', 'P75', 'P95', 'Mediana', 'Media'].every(v.containsKey))
+        _chartCard('Livelli di glicemia', 'Sottile: minimo-massimo. Barra chiara: 5°-95° percentile. Riquadro: 25°-75°. Bianco: mediana. Arancio: media.',
+            100 * kLabelScale, _LevelPainter(a), tt),
+      if (lun.length >= 2)
+        _chartCard('Ampiezze in mg/dL', 'Tutte le misure espresse in mg/dL sulla stessa scala.', 24 + lun.length * 30 * kLabelScale + 20 * kLabelScale,
+            _LenPainter(lun), tt),
+    ];
     final su = a.v['TRC_su_%'], giu = a.v['TRC_giu_%'];
     final mTrc = math.max(math.max(su ?? 0, giu ?? 0), 5.0) * 1.3;
     return [
+      ...livelli,
       card('Indici rispetto ai non diabetici (Hill 2011)', 'Fascia verde: intervallo di riferimento, indicativo e non una soglia.', _kRifHill),
       card('Misure rispetto a una coorte non diabetica (Shah 2019)',
           'Fascia verde: media ± SD della coorte per glicemia media, SD e CV; interquartile per i tempi.', _kRifShah),
@@ -637,6 +666,102 @@ const List<_RB> _kRifShah = [
   _RB('Tempo tra 70 e 139 mg/dL, %', 'TIR_70-140_%', 1, lo: 93, hi: 98),
   _RB('Tempo sotto 70 mg/dL, %', 'TBR_<70_%', 1, lo: 0.3, hi: 2.9),
 ];
+
+/// Livelli di glicemia sull'asse mg/dL: minimo-massimo, percentili, mediana e media.
+class _LevelPainter extends CustomPainter {
+  final CgmAnalysis a;
+  _LevelPainter(this.a);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = a.v;
+    final mn = v['Min'], mx = v['Max'], p5 = v['P5'], p25 = v['P25'], p75 = v['P75'], p95 = v['P95'], md = v['Mediana'], me = v['Media'];
+    if (mn == null || mx == null || p5 == null || p25 == null || p75 == null || p95 == null || md == null || me == null) return;
+    final k = kLabelScale;
+    const left = 14.0;
+    final right = size.width - 14;
+    if (right - left < 60) return;
+    final lo = math.max(0.0, (math.min(mn, 70.0) / 20).floor() * 20.0);
+    final hi = (math.max(mx, 180.0) / 20).ceil() * 20.0;
+    double px(double x) => left + (x - lo) / (hi - lo) * (right - left);
+    final cy = 44 * k;
+    canvas.drawRect(Rect.fromLTRB(px(70), cy - 30 * k, px(180), cy + 30 * k), Paint()..color = _cBandFill);
+    final step = (hi - lo) > 200 ? 50.0 : 20.0;
+    final grid = Paint()
+      ..color = _cGrid
+      ..strokeWidth = 0.6;
+    for (var t = (lo / step).ceil() * step; t <= hi; t += step) {
+      canvas.drawLine(Offset(px(t), cy - 30 * k), Offset(px(t), cy + 30 * k), grid);
+      _label(canvas, t.round().toString(), Offset(px(t), cy + 40 * k), center: true, size: 9);
+    }
+    final thin = Paint()
+      ..color = _cLine
+      ..strokeWidth = 1.5;
+    canvas.drawLine(Offset(px(mn), cy), Offset(px(mx), cy), thin);
+    canvas.drawLine(Offset(px(mn), cy - 6), Offset(px(mn), cy + 6), thin);
+    canvas.drawLine(Offset(px(mx), cy - 6), Offset(px(mx), cy + 6), thin);
+    canvas.drawRect(Rect.fromLTRB(px(p5), cy - 6, px(p95), cy + 6), Paint()..color = _cAgpInner);
+    canvas.drawRect(Rect.fromLTRB(px(p25), cy - 12, px(p75), cy + 12), Paint()..color = _cBlue);
+    canvas.drawLine(
+        Offset(px(md), cy - 14),
+        Offset(px(md), cy + 14),
+        Paint()
+          ..color = _cTrace
+          ..strokeWidth = 2.5);
+    canvas.drawCircle(Offset(px(me), cy), 5, Paint()..color = const Color(0xFF0B1220));
+    canvas.drawCircle(Offset(px(me), cy), 3.8, Paint()..color = _cHigh2);
+    _label(canvas, cgmFmt(mn, 0), Offset(px(mn), cy - 20 * k), center: true, size: 9);
+    _label(canvas, cgmFmt(mx, 0), Offset(px(mx), cy - 20 * k), center: true, size: 9);
+    _label(canvas, cgmFmt(md, 0), Offset(px(md), cy - 24 * k), center: true, size: 9, color: _cTrace);
+  }
+
+  @override
+  bool shouldRepaint(covariant _LevelPainter old) => old.a != a;
+}
+
+/// Misure in mg/dL come lunghezze, tutte sulla stessa scala.
+class _LenPainter extends CustomPainter {
+  final List<(String, double)> rows;
+  _LenPainter(this.rows);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (rows.isEmpty) return;
+    final k = kLabelScale;
+    const left = 6.0;
+    final right = size.width - 6;
+    if (right - left < 60) return;
+    var m = 0.0;
+    for (final r in rows) {
+      if (r.$2 > m) m = r.$2;
+    }
+    final step = m <= 60 ? 10.0 : (m <= 150 ? 20.0 : 50.0);
+    final x1 = math.max(step, (m / step).ceil() * step);
+    double px(double x) => left + x / x1 * (right - left);
+    final rowH = 30 * k;
+    final grid = Paint()
+      ..color = _cGrid
+      ..strokeWidth = 0.6;
+    final bottom = 4 + rows.length * rowH;
+    for (var t = 0.0; t <= x1; t += step) {
+      canvas.drawLine(Offset(px(t), 4), Offset(px(t), bottom), grid);
+      _label(canvas, t.round().toString(), Offset(px(t), bottom + 9 * k), center: true, size: 9);
+    }
+    for (var i = 0; i < rows.length; i++) {
+      final y0 = 4 + i * rowH;
+      _label(canvas, rows[i].$1, Offset(left, y0 + 7 * k));
+      _label(canvas, cgmFmt(rows[i].$2, 1), Offset(right, y0 + 7 * k), right: true, size: 11, color: _cTrace);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTRB(left, y0 + 17 * k, math.max(px(rows[i].$2), left + 2), y0 + 25 * k), const Radius.circular(3)),
+        Paint()..color = _cBlue,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LenPainter old) => old.rows != rows;
+}
 
 class _RifPainter extends CustomPainter {
   final CgmAnalysis a;
