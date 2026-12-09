@@ -723,7 +723,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       _tiles(tiles),
       _rowsTable('', timeRows, tt),
       if (voss != null) _vossTable(voss, 'tempo', tt),
-      _chart('Distribuzione degli RR', 'Istogramma con la media tratteggiata; sotto il boxplot (mediana in arancione)', 150, _DistPainter(r.rr), tt),
+      _chart('Distribuzione degli RR', 'Densità, boxplot (mediana in arancione) e battiti singoli', 150, _RainPainter(r.rr, null, la: role, ca: tonic ? _cT : _cP), tt),
       _chart('Tacogramma', 'Intervalli RR nel tempo; in rosso i battiti corretti (valore originale)', 160, _TachoPainter(r), tt),
       if (r.durata >= 40) _chart('Andamento nel tempo', 'RMSSD (magenta, asse a sinistra) e FC (blu, asse a destra) su finestra mobile', 160, _TrendPainter(r), tt),
       _rowsTable('Prima e seconda metà', _rows(r, _meta, role), tt),
@@ -762,8 +762,6 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
         const Text('Spettro con il metodo di Welch su tacogramma ricampionato a 4 Hz (spline cubica).'),
         const SizedBox(height: 8),
         _tiles(ft),
-        _rowsTable('', frows, tt),
-        if (voss != null) _vossTable(voss, 'frequenza', tt),
         if (lfOk)
           _chart('Spettro', 'Scala lineare (ms²/Hz); bande VLF, LF e HF${r.durata < 300 ? '; VLF non valida sotto 300 s' : ''}', 170,
               _SpectrumPainter(r, tonic ? _cT : _cP,
@@ -772,10 +770,17 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
         if (lfOk)
           _chart('Spettro logaritmico', 'Stessa densità spettrale in scala logaritmica: mostra le componenti più deboli', 170,
               _SpectrumPainter(r, tonic ? _cT : _cP, logY: true, vlfBad: r.durata < 300), tt),
-        if (lfOk) _chart('Bande in percentuale', 'Quota di potenza per banda', 150, _BandsPainter(hrvBandPercent(r)), tt),
+        if (lfOk)
+          _chart('Potenza per banda', 'ms² e quota sulla potenza totale; la VLF vale da 300 s', 150,
+              _BandsPainter(hrvBandPercent(r), ok('VLF_ms2') ? r.m['VLF_ms2'] : null, r.m['LF_ms2']!, r.m['HF_ms2']!), tt),
+        if (lfOk && ok('LF_nu_%') && ok('HF_nu_%') && ok('LF/HF'))
+          _chart('Equilibrio LF e HF', 'LF e HF normalizzate (LF + HF = 100 %); a destra il rapporto LF/HF', 64,
+              _BalancePainter(r.m['LF_nu_%']!, r.m['HF_nu_%']!, r.m['LF/HF']!), tt),
         if (_sg(r) != null)
           _chart('Spettrogramma', 'Finestra di ${hrvFx(math.min(60.0, r.durata / 2), 0)} s, sovrapposizione 90%; il colore è la potenza (dal viola al giallo)', 190,
               _SpecgramPainter(_sg(r)!, r.tt.first), tt),
+        _rowsTable('Valori', frows, tt),
+        if (voss != null) _vossTable(voss, 'frequenza', tt),
       ])));
     }
 
@@ -1431,8 +1436,11 @@ class _PoincarePainter extends CustomPainter {
 }
 
 class _RainPainter extends CustomPainter {
-  final List<double> a, b; // tonico, fasico
-  _RainPainter(this.a, this.b);
+  final List<double> a;
+  final List<double>? b; // fasico; assente: una sola riga
+  final String la;
+  final Color ca;
+  _RainPainter(this.a, this.b, {this.la = 'tonico', this.ca = _cT});
 
   List<double> _sub(List<double> v, int max) {
     if (v.length <= max) return v;
@@ -1442,9 +1450,10 @@ class _RainPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (a.length < 10 || b.length < 10) return;
+    final b = this.b;
+    if (a.length < 10 || (b != null && b.length < 10)) return;
     var lo = 1e9, hi = -1e9;
-    for (final v in [...a, ...b]) {
+    for (final v in [...a, ...?b]) {
       lo = math.min(lo, v);
       hi = math.max(hi, v);
     }
@@ -1456,9 +1465,9 @@ class _RainPainter extends CustomPainter {
     _grid(canvas, p, _ticks(lo, hi, 6), const []);
     _hl(canvas, 'RR (ms)', Offset(p.left + p.w / 2, p.bottom + 22 * kLabelScale), center: true);
     final xs = [for (var i = 0; i < 120; i++) lo + (hi - lo) * i / 119];
-    final rows = [(a, _cT, 'tonico'), (b, _cP, 'fasico')];
-    final rowH = p.h / 2;
-    for (var r = 0; r < 2; r++) {
+    final rows = [(a, ca, la), if (b != null) (b, _cP, 'fasico')];
+    final rowH = p.h / rows.length;
+    for (var r = 0; r < rows.length; r++) {
       final data = rows[r].$1;
       final col = rows[r].$2;
       final top = p.top + r * rowH;
@@ -1514,97 +1523,28 @@ class _RainPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RainPainter old) => old.a != a || old.b != b;
-}
-
-class _DistPainter extends CustomPainter {
-  final List<double> rr;
-  _DistPainter(this.rr);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (rr.length < 10) return;
-    final sorted = [...rr]..sort();
-    final bw = rr.length < 400 ? 25.0 : 20.0;
-    final lo0 = (sorted.first / bw).floor() * bw, hi0 = sorted.last + bw;
-    final nb = ((hi0 - lo0) / bw).ceil();
-    final counts = List<int>.filled(nb, 0);
-    for (final v in rr) {
-      var i = ((v - lo0) / bw).floor();
-      if (i >= nb) i = nb - 1;
-      counts[i]++;
-    }
-    final cmax = counts.reduce(math.max);
-    final hHist = size.height * 0.74;
-    final p = _HP(Size(size.width, hHist), lo0, lo0 + nb * bw, 0, cmax * 1.1, b: 6);
-    if (!p.ok) return;
-    final g = Paint()
-      ..color = _cGrid
-      ..strokeWidth = 0.6;
-    for (final y in _ticks(0, cmax * 1.1, 3)) {
-      canvas.drawLine(Offset(p.left, p.py(y)), Offset(p.right, p.py(y)), g);
-      _hl(canvas, _tk(y), Offset(p.left - 4, p.py(y)), right: true);
-    }
-    final bar = Paint()..color = _cT;
-    for (var i = 0; i < nb; i++) {
-      if (counts[i] == 0) continue;
-      canvas.drawRect(Rect.fromLTRB(p.px(lo0 + i * bw) + 0.6, p.py(counts[i].toDouble()), p.px(lo0 + (i + 1) * bw) - 0.6, p.bottom), bar);
-    }
-    var mean = 0.0;
-    for (final v in rr) {
-      mean += v;
-    }
-    mean /= rr.length;
-    final dash = Paint()
-      ..color = _cLine
-      ..strokeWidth = 1.2;
-    for (var y = p.top; y < p.bottom; y += 8) {
-      canvas.drawLine(Offset(p.px(mean), y), Offset(p.px(mean), math.min(y + 4, p.bottom)), dash);
-    }
-    _hl(canvas, 'media ${hrvFx(mean, 0)} ms', Offset(p.px(mean) + 4, p.top + 8), size: 9, color: _cLine);
-    // boxplot
-    final q1 = hrvPercentile(rr, 25), q2 = hrvPercentile(rr, 50), q3 = hrvPercentile(rr, 75);
-    final iqr = q3 - q1;
-    final wl = sorted.firstWhere((v) => v >= q1 - 1.5 * iqr), wh = sorted.lastWhere((v) => v <= q3 + 1.5 * iqr);
-    final yb = hHist + (size.height - hHist) * 0.45, hb = (size.height - hHist) * 0.45;
-    final line = Paint()
-      ..color = _cLine
-      ..strokeWidth = 1.2
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(p.px(wl), yb), Offset(p.px(q1), yb), line);
-    canvas.drawLine(Offset(p.px(q3), yb), Offset(p.px(wh), yb), line);
-    canvas.drawRect(Rect.fromLTRB(p.px(q1), yb - hb / 2, p.px(q3), yb + hb / 2), line);
-    canvas.drawLine(
-      Offset(p.px(q2), yb - hb / 2),
-      Offset(p.px(q2), yb + hb / 2),
-      Paint()
-        ..color = const Color(0xFFF28C28)
-        ..strokeWidth = 2.4,
-    );
-    for (final v in sorted) {
-      if (v < wl || v > wh) canvas.drawCircle(Offset(p.px(v), yb), 2, line);
-    }
-    for (final x in _ticks(lo0, lo0 + nb * bw, 6)) {
-      _hl(canvas, _tk(x), Offset(p.px(x), size.height - 6 * kLabelScale), center: true);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DistPainter old) => old.rr != rr;
+  bool shouldRepaint(covariant _RainPainter old) => old.a != a || old.b != b || old.la != la || old.ca != ca;
 }
 
 class _BandsPainter extends CustomPainter {
   final ({double? vlf, double lf, double hf, bool vlfOk}) bp;
-  _BandsPainter(this.bp);
+  final double? vlfMs;
+  final double lfMs, hfMs;
+  _BandsPainter(this.bp, this.vlfMs, this.lfMs, this.hfMs);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = _HP(size, 0, 3, 0, 105, l: 34);
+    final vals = <double?>[vlfMs, lfMs, hfMs];
+    final pct = <double?>[bp.vlf, bp.lf, bp.hf];
+    var ymax = 1.0;
+    for (final v in vals) {
+      if (v != null && v > ymax) ymax = v;
+    }
+    final p = _HP(size, 0, 3, 0, ymax * 1.18, l: 44, b: 28);
     if (!p.ok) return;
-    final vals = <double?>[bp.vlf, bp.lf, bp.hf];
     const names = ['VLF', 'LF', 'HF'];
     const cols = [Color(0xFF3E8EDE), Color(0xFF3CB043), Color(0xFFF28C28)];
-    for (final y in _ticks(0, 100, 4)) {
+    for (final y in _ticks(0, ymax * 1.18, 4)) {
       canvas.drawLine(
         Offset(p.left, p.py(y)),
         Offset(p.right, p.py(y)),
@@ -1614,20 +1554,47 @@ class _BandsPainter extends CustomPainter {
       );
       _hl(canvas, _tk(y), Offset(p.left - 4, p.py(y)), right: true);
     }
+    _hl(canvas, 'ms²', Offset(p.left - 4, p.top - 2), right: true);
     for (var i = 0; i < 3; i++) {
       final v = vals[i];
-      _hl(canvas, names[i], Offset(p.px(i + 0.5), p.bottom + 10 * kLabelScale), center: true, size: 10);
+      _hl(canvas, names[i], Offset(p.px(i + 0.5), p.bottom + 9 * kLabelScale), center: true, size: 10);
       if (v == null) {
-        _hl(canvas, 'non valida (< 300 s)', Offset(p.px(i + 0.5), p.py(50)), center: true);
+        _hl(canvas, 'non valida', Offset(p.px(i + 0.5), p.py(ymax * 0.5)), center: true);
         continue;
       }
       canvas.drawRect(Rect.fromLTRB(p.px(i + 0.2), p.py(v), p.px(i + 0.8), p.bottom), Paint()..color = cols[i]);
-      _hl(canvas, '${hrvFx(v, 0)} %', Offset(p.px(i + 0.5), p.py(v) - 8), center: true, size: 10);
+      _hl(canvas, '${hrvFx(v, 0)}', Offset(p.px(i + 0.5), p.py(v) - 8 * kLabelScale), center: true, size: 10);
+      final q = pct[i];
+      if (q != null) _hl(canvas, '${hrvFx(q, 0)} %', Offset(p.px(i + 0.5), p.bottom + 20 * kLabelScale), center: true);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _BandsPainter old) => old.bp != bp;
+  bool shouldRepaint(covariant _BandsPainter old) => old.bp != bp || old.vlfMs != vlfMs || old.lfMs != lfMs || old.hfMs != hfMs;
+}
+
+class _BalancePainter extends CustomPainter {
+  final double lf, hf, ratio;
+  _BalancePainter(this.lf, this.hf, this.ratio);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final tot = lf + hf;
+    if (tot <= 0) return;
+    final l = 6.0, r = 64.0 * kLabelScale;
+    final w = size.width - l - r;
+    if (w <= 0) return;
+    final y0 = 8.0, h = size.height * 0.46;
+    final wl = w * lf / tot;
+    canvas.drawRect(Rect.fromLTWH(l, y0, wl, h), Paint()..color = const Color(0xFF3CB043));
+    canvas.drawRect(Rect.fromLTWH(l + wl, y0, w - wl, h), Paint()..color = const Color(0xFFF28C28));
+    _hl(canvas, 'LF ${hrvFx(lf, 0)} %', Offset(l + wl / 2, y0 + h + 10 * kLabelScale), center: true);
+    _hl(canvas, 'HF ${hrvFx(hf, 0)} %', Offset(l + wl + (w - wl) / 2, y0 + h + 10 * kLabelScale), center: true);
+    _hl(canvas, 'LF/HF ${hrvFx(ratio, 2)}', Offset(size.width - 4, y0 + h / 2), right: true, size: 10);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BalancePainter old) => old.lf != lf || old.hf != hf || old.ratio != ratio;
 }
 
 class _RsaCyclesPainter extends CustomPainter {
