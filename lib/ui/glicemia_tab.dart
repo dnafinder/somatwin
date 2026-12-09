@@ -211,6 +211,7 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
                 320,
                 _TrendPainter(a),
                 tt),
+          ..._rifCards(a, tt),
           _metricsCard(a, tt),
         ],
         _notesCard(a, tt),
@@ -360,6 +361,31 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
       const SizedBox(height: 8),
       SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: painter)),
     ]));
+  }
+
+  /// Gli indici sulla loro scala: con la fascia di riferimento dove c'e', altrimenti su una scala propria.
+  List<Widget> _rifCards(CgmAnalysis a, TextTheme tt) {
+    Widget? card(String title, String sub, List<_RB> rows) {
+      final r = [for (final x in rows) if (a.v.containsKey(x.key)) x];
+      if (r.isEmpty) return null;
+      return _chartCard(title, sub, 8 + r.length * 46 * kLabelScale, _RifPainter(a, r), tt);
+    }
+
+    final su = a.v['TRC_su_%'], giu = a.v['TRC_giu_%'];
+    final mTrc = math.max(math.max(su ?? 0, giu ?? 0), 5.0) * 1.3;
+    return [
+      card('Indici rispetto ai non diabetici (Hill 2011)', 'Fascia verde: intervallo di riferimento, indicativo e non una soglia.', _kRifHill),
+      card('Misure rispetto a una coorte non diabetica (Shah 2019)',
+          'Fascia verde: media ± SD della coorte per glicemia media, SD e CV; interquartile per i tempi.', _kRifShah),
+      card('Asimmetria, variazioni rapide, entropia', 'Nessun riferimento. Linea a 50%: simmetria.', [
+        const _RB('Indice di Porta, % di discese', 'Asim_Porta_%', 1, centro: 50, x1: 100),
+        const _RB('Indice di Guzik, % di energia nelle salite', 'Asim_Guzik_%', 1, centro: 50, x1: 100),
+        _RB('Variazione rapida in salita, % del tempo', 'TRC_su_%', 1, riempi: true, x1: mTrc),
+        _RB('Variazione rapida in discesa, % del tempo', 'TRC_giu_%', 1, riempi: true, x1: mTrc),
+        const _RB('Entropia di Markov (massimo 1,609)', 'Entropia_Markov', 3, riempi: true, x1: 1.6094379124341003),
+        const _RB('Eccentricità dell\'ellisse di Poincaré', 'Poincare_ecc', 3, riempi: true, x1: 1),
+      ]),
+    ].whereType<Widget>().toList();
   }
 
   Widget _metricsCard(CgmAnalysis a, TextTheme tt) {
@@ -576,6 +602,120 @@ double _maxFinite(List<double> g, double floor) {
     if (x.isFinite && x > m) m = x;
   }
   return m;
+}
+
+/// Una riga dei grafici a barre degli indici: valore, fascia di riferimento (lo-hi) o riempimento da zero.
+class _RB {
+  final String label;
+  final String key;
+  final int dec;
+  final double? lo;
+  final double? hi;
+  final double? centro;
+  final double? x1;
+  final bool riempi;
+  const _RB(this.label, this.key, this.dec, {this.lo, this.hi, this.centro, this.x1, this.riempi = false});
+}
+
+// Riferimenti non diabetici di Hill et al. 2011 (media ± 2 SD, 72 h); "0-x" vale "sotto x".
+const List<_RB> _kRifHill = [
+  _RB('MAGE, mg/dL', 'MAGE', 1, hi: 50.4),
+  _RB('Lability Index, (mg/dL)²/h', 'LI_rGV_k60', 1, hi: 1523),
+  _RB('J-index', 'J-index', 1, lo: 4.7, hi: 23.6),
+  _RB('LBGI', 'LBGI_rGV', 2, hi: 6.9),
+  _RB('HBGI', 'HBGI_rGV', 2, hi: 7.7),
+  _RB('ADRR', 'ADRR_rGV', 1, hi: 8.7),
+  _RB('GRADE (mediana)', 'GRADE_rGV', 2, hi: 4.7),
+  _RB('M-value', 'M-value_rGV', 1, hi: 12.5),
+];
+
+// Coorte non diabetica di Shah et al. 2019: media ± SD (media, SD, CV) e mediana (IQR) per i tempi.
+const List<_RB> _kRifShah = [
+  _RB('Glicemia media, mg/dL', 'Media', 1, lo: 92, hi: 106),
+  _RB('SD, mg/dL', 'SD', 1, lo: 14, hi: 20),
+  _RB('CV, %', 'CV_%', 1, lo: 14, hi: 20),
+  _RB('Tempo tra 70 e 139 mg/dL, %', 'TIR_70-140_%', 1, lo: 93, hi: 98),
+  _RB('Tempo sotto 70 mg/dL, %', 'TBR_<70_%', 1, lo: 0.3, hi: 2.9),
+];
+
+class _RifPainter extends CustomPainter {
+  final CgmAnalysis a;
+  final List<_RB> rows;
+  _RifPainter(this.a, this.rows);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = kLabelScale;
+    final rowH = 46 * k;
+    const left = 6.0;
+    final right = size.width - 6;
+    if (right - left < 60) return;
+    for (var i = 0; i < rows.length; i++) {
+      final r = rows[i];
+      final v = a.v[r.key];
+      if (v == null) continue;
+      final y0 = 4 + i * rowH;
+      final lo = r.lo, hi = r.hi;
+      final fuori = (lo != null && v < lo) || (hi != null && v > hi);
+      // scala della riga
+      double x0, x1;
+      if (r.riempi || r.centro != null) {
+        x0 = 0;
+        x1 = r.x1 ?? math.max(v * 1.3, 1.0);
+      } else if (lo != null && hi != null) {
+        final span = hi - lo;
+        x0 = math.min(math.max(0.0, lo - span * 2), v - span * 0.3);
+        if (v >= 0 && x0 < 0) x0 = 0;
+        x1 = math.max(hi + span * 2, v + span * 0.3);
+      } else {
+        x0 = 0;
+        x1 = math.max((hi ?? v) * 1.6, v + (hi ?? v) * 0.15);
+      }
+      if (x1 <= x0) x1 = x0 + 1;
+      double px(double x) => left + (x - x0) / (x1 - x0) * (right - left);
+      _label(canvas, r.label, Offset(left, y0 + 8 * k));
+      _label(canvas, cgmFmt(v, r.dec), Offset(right, y0 + 8 * k), right: true, size: 11, color: fuori ? _cHigh2 : _cTrace);
+      final by = y0 + 24 * k;
+      const bh = 8.0;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTRB(left, by - bh / 2, right, by + bh / 2), const Radius.circular(4)),
+        Paint()..color = _cGrid,
+      );
+      if (lo != null || hi != null) {
+        final bl = px(lo ?? x0).clamp(left, right).toDouble();
+        final br = px(hi ?? x1).clamp(left, right).toDouble();
+        canvas.drawRect(Rect.fromLTRB(bl, by - bh / 2, br, by + bh / 2), Paint()..color = const Color(0x803CB043));
+        if (lo != null && lo > 0) _label(canvas, cgmFmt(lo, r.dec), Offset(bl, by + 14 * k), center: true, size: 8);
+        if (hi != null) _label(canvas, cgmFmt(hi, r.dec), Offset(br, by + 14 * k), center: true, size: 8);
+      }
+      if (r.riempi) {
+        final e = px(v).clamp(left, right).toDouble();
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTRB(left, by - bh / 2, math.max(e, left + 2), by + bh / 2), const Radius.circular(4)),
+          Paint()..color = _cBlue,
+        );
+      }
+      final c = r.centro;
+      if (c != null) {
+        final cx = px(c);
+        canvas.drawLine(
+          Offset(cx, by - 8),
+          Offset(cx, by + 8),
+          Paint()
+            ..color = _cTrace
+            ..strokeWidth = 1.4,
+        );
+      }
+      if (!r.riempi) {
+        final mx = px(v).clamp(left, right).toDouble();
+        canvas.drawCircle(Offset(mx, by), 6, Paint()..color = const Color(0xFF0B1220));
+        canvas.drawCircle(Offset(mx, by), 4.5, Paint()..color = fuori ? _cHigh2 : _cTrace);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RifPainter old) => old.a != a || old.rows != rows;
 }
 
 class _HistPainter extends CustomPainter {
