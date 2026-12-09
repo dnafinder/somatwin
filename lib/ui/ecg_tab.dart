@@ -47,6 +47,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   String? _id;
   String? _err;
   final _storage = Storage();
+  /// Dettaglio per gradino della risonanza, calcolato una volta per registrazione (l'analisi non e' leggera).
+  final Expando<List<RisoDettaglio>> _detCache = Expando<List<RisoDettaglio>>();
   List<EcgSalvato> _salvate = [];
   EcgSalvato? _vista;
   bool _appenaSalvata = false;
@@ -216,6 +218,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         tt,
       ));
     }
+    final det = (_detCache[rrMs] ??= risoDettaglio(rrMs, e));
+    if (det.any((d) => d.valido)) w.addAll(_risoDettaglio(det, e.migliore, tt, cs));
     final durs = [for (var k = 0; k < e.gradini.length; k++) e.inizi[k + 1] - e.inizi[k]];
     final uguali = durs.every((d) => (d - durs.first).abs() < 0.5);
     final durGrad = uguali
@@ -232,6 +236,71 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       const SizedBox(height: 16),
     ]);
     return w;
+  }
+
+  /// Spettro, potenza al pacer, RMSSD e SDNN di ogni gradino.
+  List<Widget> _risoDettaglio(List<RisoDettaglio> det, double? migliore, TextTheme tt, ColorScheme cs) {
+    String n(double? v, int d) => v == null ? '–' : v.toStringAsFixed(d);
+    Widget cella(String t, {bool forte = false, bool testa = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Text(
+            t,
+            textAlign: TextAlign.right,
+            style: (testa ? tt.labelSmall : tt.bodySmall)?.copyWith(fontWeight: forte ? FontWeight.w700 : null),
+          ),
+        );
+    final fuori = det.any((d) => d.valido && !d.inLinea);
+    return [
+      Text('Dettaglio per gradino', style: tt.titleSmall),
+      const SizedBox(height: 4),
+      SizedBox(
+        height: 20 + 58.0 * det.length,
+        width: double.infinity,
+        child: CustomPaint(painter: _RisoSpettriPainter(det, cs.primary, cs.primary.withAlpha(40), cs.onSurface, cs.outlineVariant)),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Spettro di ogni gradino (frequenza in Hz), con la stessa scala verticale. La fascia colorata è quella del pacer, ±${kRisoBandaHz.toString().replaceAll('.', ',')} Hz. '
+        'Con circa 130 s la risoluzione dello spettro è di 0,008 Hz, la stessa distanza che separa due ritmi vicini: per questo si misura la potenza nella fascia del pacer e non la posizione del picco.',
+        style: tt.bodySmall,
+      ),
+      const SizedBox(height: 8),
+      Table(
+        columnWidths: const {
+          0: FlexColumnWidth(1.3),
+          1: FlexColumnWidth(1),
+          2: FlexColumnWidth(1),
+          3: FlexColumnWidth(1.4),
+          4: FlexColumnWidth(1),
+        },
+        children: [
+          TableRow(children: [
+            cella('atti/min', testa: true),
+            cella('RMSSD ms', testa: true),
+            cella('SDNN ms', testa: true),
+            cella('al pacer ms²', testa: true),
+            cella('quota %', testa: true),
+          ]),
+          for (final d in det)
+            TableRow(children: [
+              cella('${n(d.atti, 1)}${d.valido && !d.inLinea ? ' *' : ''}', forte: migliore != null && d.atti == migliore),
+              cella(n(d.rmssd, 0), forte: migliore != null && d.atti == migliore),
+              cella(n(d.sdnn, 0), forte: migliore != null && d.atti == migliore),
+              cella(n(d.potPacer, 0), forte: migliore != null && d.atti == migliore),
+              cella(n(d.quotaPacer, 0), forte: migliore != null && d.atti == migliore),
+            ]),
+        ],
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Al pacer: potenza nella fascia del pacer. Quota: la sua percentuale sulla potenza totale da 0,003 a 0,4 Hz. '
+        'RMSSD e SDNN sono del tratto analizzato. In grassetto il ritmo candidato.'
+        '${fuori ? ' * Il respiro misurato non segue il pacer: il gradino non entra nella scelta del ritmo.' : ''} '
+        'È una sola seduta, con circa due minuti per ritmo: le differenze piccole fra ritmi vicini non vanno lette come reali.',
+        style: tt.bodySmall,
+      ),
+      const SizedBox(height: 12),
+    ];
   }
 
   static String _quando(DateTime d) {
@@ -814,6 +883,94 @@ class _RisoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RisoPainter old) => old.e != e;
+}
+
+/// Spettri dei gradini della risonanza, uno sopra l'altro, con la stessa scala verticale e la fascia del pacer.
+class _RisoSpettriPainter extends CustomPainter {
+  final List<RisoDettaglio> d;
+  final Color curva;
+  final Color banda;
+  final Color ink;
+  final Color grid;
+  _RisoSpettriPainter(this.d, this.curva, this.banda, this.ink, this.grid);
+
+  static const double _fa = 0.04, _fb = 0.16;
+
+  void _txt(Canvas c, String t, double x, double y, {double fs = 10, bool destra = false, bool centro = false}) {
+    final tp = TextPainter(
+      text: TextSpan(text: t, style: TextStyle(color: ink, fontSize: fs)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final dx = centro ? x - tp.width / 2 : (destra ? x - tp.width : x);
+    tp.paint(c, Offset(dx, y));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const padL = 14.0, padR = 14.0, padB = 20.0;
+    final w = size.width - padL - padR;
+    final h = size.height - padB;
+    if (d.isEmpty || w <= 0 || h <= 0) return;
+    var ymax = 0.0;
+    for (final x in d) {
+      if (!x.valido) continue;
+      for (var i = 0; i < x.f.length; i++) {
+        if (x.f[i] >= _fa && x.f[i] <= _fb && x.p[i] > ymax) ymax = x.p[i];
+      }
+    }
+    if (ymax <= 0) return;
+    double px(double f) => padL + (f - _fa) / (_fb - _fa) * w;
+    final rowH = h / d.length;
+    final gridP = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    final linea = Paint()
+      ..color = curva
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    final pacer = Paint()
+      ..color = ink.withAlpha(120)
+      ..strokeWidth = 1;
+    for (var r = 0; r < d.length; r++) {
+      final x = d[r];
+      final top = r * rowH + 3;
+      final bot = (r + 1) * rowH - 3;
+      final hh = bot - top;
+      final f0 = x.atti / 60;
+      canvas.drawRect(
+        Rect.fromLTRB(px(f0 - kRisoBandaHz), top, px(f0 + kRisoBandaHz), bot),
+        Paint()..color = banda,
+      );
+      canvas.drawLine(Offset(padL, bot), Offset(padL + w, bot), gridP);
+      canvas.drawLine(Offset(px(f0), top), Offset(px(f0), bot), pacer);
+      _txt(canvas, '${x.atti.toStringAsFixed(1)} atti/min', padL + w - 2, top, destra: true);
+      if (!x.valido) {
+        _txt(canvas, 'dati insufficienti', padL + 2, top + hh / 2 - 6);
+        continue;
+      }
+      final path = Path();
+      var primo = true;
+      for (var i = 0; i < x.f.length; i++) {
+        if (x.f[i] < _fa || x.f[i] > _fb) continue;
+        final xx = px(x.f[i]);
+        final yy = bot - x.p[i] / ymax * hh * 0.95;
+        if (primo) {
+          path.moveTo(xx, yy);
+          primo = false;
+        } else {
+          path.lineTo(xx, yy);
+        }
+      }
+      canvas.drawPath(path, linea);
+    }
+    for (var k = 0; k <= 6; k++) {
+      final f = _fa + k * 0.02;
+      _txt(canvas, f.toStringAsFixed(2), px(f), h + 3, centro: true);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RisoSpettriPainter old) => old.d != d || old.curva != curva;
 }
 
 /// Ultimi 5 secondi di traccia, con scala automatica.

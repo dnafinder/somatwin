@@ -136,5 +136,95 @@ void main() {
         expect(c, closeTo(c.roundToDouble(), 1e-6));
       }
     });
+
+    test('tratti: uno per gradino, senza i primi 50 s', () {
+      final rr = _rr();
+      final e = risoAnalizza(rr)!;
+      final tratti = risoTratti(rr, e.inizi);
+      expect(tratti.length, 5);
+      for (var k = 0; k < 5; k++) {
+        final dur = tratti[k].fold<double>(0, (a, b) => a + b) / 1000;
+        final attesa = e.inizi[k + 1] - e.inizi[k] - kRisoScartoS;
+        // il tratto copre la durata attesa a meno di un intervallo RR
+        expect((dur - attesa).abs() < 1.5, true, reason: 'gradino $k: $dur contro $attesa');
+      }
+      // senza scarto i tratti coprono tutta la registrazione utile
+      final interi = risoTratti(rr, e.inizi, scartoS: 0);
+      final tot = interi.fold<double>(0, (a, b) => a + b.fold<double>(0, (x, y) => x + y)) / 1000;
+      expect((tot - kRisoTotaleS).abs() < 1.5, true);
+    });
+
+    test('dettaglio: la potenza al pacer e la SDNN sono massime al gradino della risonanza', () {
+      final rr = _rr(centro: 5.5);
+      final e = risoAnalizza(rr)!;
+      final d = risoDettaglio(rr, e);
+      expect(d.length, 5);
+      for (var k = 0; k < 5; k++) {
+        expect(d[k].atti, kRisoRitmi[k]);
+        expect(d[k].valido, true);
+        expect(d[k].inLinea, true);
+        expect(d[k].rmssd, isNotNull);
+        expect(d[k].sdnn, isNotNull);
+        expect(d[k].potPacer! > 0, true);
+        expect(d[k].quotaPacer! > 0 && d[k].quotaPacer! <= 100, true);
+      }
+      int argmax(double Function(RisoDettaglio) f) {
+        var b = 0;
+        for (var k = 1; k < d.length; k++) {
+          if (f(d[k]) > f(d[b])) b = k;
+        }
+        return b;
+      }
+
+      expect(argmax((x) => x.potPacer!), 2);
+      expect(argmax((x) => x.sdnn!), 2);
+    });
+
+    test('dettaglio: spettro fino a 0,25 Hz, con il picco al ritmo guidato', () {
+      final rr = _rr(centro: 5.5);
+      final e = risoAnalizza(rr)!;
+      final d = risoDettaglio(rr, e);
+      for (var k = 0; k < 5; k++) {
+        final x = d[k];
+        expect(x.f.length, x.p.length);
+        expect(x.f.length > 10, true);
+        expect(x.f.last <= 0.25, true);
+        var imax = 0;
+        for (var i = 1; i < x.p.length; i++) {
+          if (x.p[i] > x.p[imax]) imax = i;
+        }
+        // risoluzione circa 0,008 Hz: il picco sta entro un passo dalla frequenza guidata
+        expect((x.f[imax] - kRisoRitmi[k] / 60).abs() <= 0.0085, true, reason: 'gradino $k: picco a ${x.f[imax]}');
+      }
+    });
+
+    test('dettaglio: un gradino fuori dal pacer resta, segnato come tale', () {
+      final rr = _rr(centro: 5.5, skipRitmo: 5.5);
+      final e = risoAnalizza(rr)!;
+      final d = risoDettaglio(rr, e);
+      expect(d[2].inLinea, false);
+      expect(d[2].valido, true);
+      // respira a 0,2 Hz: nella banda del pacer (0,092 Hz) c'e' poca potenza
+      expect(d[2].quotaPacer! < d[1].quotaPacer!, true);
+    });
+
+    test('dettaglio: registrazione corta o gradino senza dati', () {
+      final rr = _rr();
+      final e = risoAnalizza(rr)!;
+      // solo i primi due gradini e un poco: gli altri non hanno dati
+      var t = 0.0;
+      var n = 0;
+      while (n < rr.length && t < e.inizi[2] + 10) {
+        t += rr[n] / 1000;
+        n++;
+      }
+      final d = risoDettaglio(rr.sublist(0, n), e);
+      expect(d.length, 5);
+      expect(d[0].valido, true);
+      expect(d[1].valido, true);
+      expect(d[3].valido, false);
+      expect(d[3].rmssd, isNull);
+      expect(d[3].f, isEmpty);
+    });
   });
 }

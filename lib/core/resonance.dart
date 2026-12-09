@@ -152,6 +152,106 @@ class RisoEsito {
 
 }
 
+/// Gli RR di ogni gradino, senza i primi [scartoS] secondi di assestamento. Il tempo si ricostruisce
+/// sommando gli RR; [inizi] ha un elemento in piu' dei gradini (in coda la fine dell'ultimo).
+List<List<double>> risoTratti(List<double> rrMs, List<double> inizi, {double scartoS = kRisoScartoS}) {
+  final fine = <double>[]; // tempo (s) in cui chiude ogni intervallo
+  var c = 0.0;
+  for (final v in rrMs) {
+    c += v / 1000;
+    fine.add(c);
+  }
+  return [
+    for (var k = 0; k + 1 < inizi.length; k++)
+      [
+        for (var i = 0; i < rrMs.length; i++)
+          if (fine[i] > inizi[k] + scartoS && fine[i] <= inizi[k + 1]) rrMs[i]
+      ]
+  ];
+}
+
+/// Semilarghezza (Hz) della banda attorno alla frequenza del pacer in cui si misura la potenza,
+/// la stessa che l'analisi HRV usa per la coerenza.
+const double kRisoBandaHz = 0.015;
+
+/// Dettaglio di un gradino: variabilita' globale e a breve termine, spettro e potenza alla frequenza del pacer.
+class RisoDettaglio {
+  final double atti;
+
+  /// Il tratto analizzato dura almeno 120 s e ha lo spettro.
+  final bool valido;
+
+  /// Il respiro misurato dal tacogramma e' entro 1 atto/min da quello guidato.
+  final bool inLinea;
+
+  /// RMSSD e SDNN (ms) del tratto, null se non sono validi per durata.
+  final double? rmssd;
+  final double? sdnn;
+
+  /// Potenza (ms2) nella banda del pacer e sua quota (%) sulla potenza totale da 0,0033 a 0,4 Hz.
+  final double? potPacer;
+  final double? quotaPacer;
+
+  /// Spettro di Welch del tratto, fino a 0,25 Hz: frequenze (Hz) e densita' (ms2/Hz).
+  final List<double> f;
+  final List<double> p;
+  const RisoDettaglio({
+    required this.atti,
+    required this.valido,
+    required this.inLinea,
+    required this.rmssd,
+    required this.sdnn,
+    required this.potPacer,
+    required this.quotaPacer,
+    required this.f,
+    required this.p,
+  });
+}
+
+double? _finito(double? v) => (v == null || v.isNaN || v.isInfinite) ? null : v;
+
+/// Per ogni gradino di [e], dagli RR [rrMs] della registrazione: RMSSD, SDNN, spettro e potenza nella
+/// banda del pacer (frequenza guidata, +/- [kRisoBandaHz]). La frequenza del respiro e' imposta e nota,
+/// quindi si misura la potenza li', senza cercare il picco: con circa 130 s la risoluzione dello spettro
+/// (circa 0,008 Hz) e' pari alla distanza fra due ritmi vicini e i picchi non si separerebbero.
+List<RisoDettaglio> risoDettaglio(List<double> rrMs, RisoEsito e, {double scartoS = kRisoScartoS}) {
+  final tratti = risoTratti(rrMs, e.inizi, scartoS: scartoS);
+  final out = <RisoDettaglio>[];
+  for (var k = 0; k < e.gradini.length && k < tratti.length; k++) {
+    final g = e.gradini[k];
+    final h = tratti[k].length >= 20 ? analyzeHrv(tratti[k]) : null;
+    if (h == null || h.durata < 120 || h.fr.length < 2) {
+      out.add(RisoDettaglio(
+          atti: g.atti, valido: false, inLinea: g.inLinea, rmssd: null, sdnn: null, potPacer: null, quotaPacer: null, f: const [], p: const []));
+      continue;
+    }
+    final df = h.fr[1] - h.fr[0];
+    double somma(double lo, double hi) {
+      var s = 0.0;
+      for (var i = 0; i < h.fr.length; i++) {
+        if (h.fr[i] >= lo && h.fr[i] <= hi) s += h.p[i];
+      }
+      return s * df;
+    }
+
+    final f0 = g.atti / 60;
+    final pot = somma(f0 - kRisoBandaHz, f0 + kRisoBandaHz);
+    final tot = somma(0.0033, 0.4);
+    out.add(RisoDettaglio(
+      atti: g.atti,
+      valido: true,
+      inLinea: g.inLinea,
+      rmssd: h.isValid('RMSSD') ? _finito(h.m['RMSSD']) : null,
+      sdnn: h.isValid('SDNN') ? _finito(h.m['SDNN']) : null,
+      potPacer: _finito(pot),
+      quotaPacer: tot > 0 ? _finito(100 * pot / tot) : null,
+      f: [for (var i = 0; i < h.fr.length; i++) if (h.fr[i] <= 0.25) h.fr[i]],
+      p: [for (var i = 0; i < h.fr.length; i++) if (h.fr[i] <= 0.25) h.p[i]],
+    ));
+  }
+  return out;
+}
+
 /// Analizza gli intervalli RR [rrMs] (ms, consecutivi, il primo parte dall'inizio della
 /// registrazione) dividendoli nei gradini, ciascuno di cicli respiratori interi (vedi
 /// [risoDurataGradinoS]). Il tempo si ricostruisce sommando gli RR.
@@ -163,23 +263,17 @@ RisoEsito? risoAnalizza(
   double scartoS = kRisoScartoS,
 }) {
   if (rrMs.length < 40) return null;
-  final fine = <double>[]; // tempo (s) in cui chiude ogni intervallo
   var c = 0.0;
   for (final v in rrMs) {
     c += v / 1000;
-    fine.add(c);
   }
   if (c < 2 * gradinoS) return null;
 
   final inizi = risoInizi(ritmi, gradinoS: gradinoS);
+  final tratti = risoTratti(rrMs, inizi, scartoS: scartoS);
   final out = <RisoGradino>[];
   for (var k = 0; k < ritmi.length; k++) {
-    final t0 = inizi[k] + scartoS;
-    final t1 = inizi[k + 1];
-    final tratto = <double>[
-      for (var i = 0; i < rrMs.length; i++)
-        if (fine[i] > t0 && fine[i] <= t1) rrMs[i]
-    ];
+    final tratto = tratti[k];
     final atti = ritmi[k];
     final h = tratto.length >= 20 ? analyzeHrv(tratto) : null;
     if (h == null) {
