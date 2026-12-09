@@ -195,6 +195,11 @@ class RisoDettaglio {
   /// Spettro di Welch del tratto, fino a 0,25 Hz: frequenze (Hz) e densita' (ms2/Hz).
   final List<double> f;
   final List<double> p;
+
+  /// Intervalli RR del tratto dopo la correzione degli artefatti (ms), e i due assi dell'ellisse di Poincare (ms).
+  final List<double> rr;
+  final double? sd1;
+  final double? sd2;
   const RisoDettaglio({
     required this.atti,
     required this.valido,
@@ -205,6 +210,9 @@ class RisoDettaglio {
     required this.quotaPacer,
     required this.f,
     required this.p,
+    required this.rr,
+    required this.sd1,
+    required this.sd2,
   });
 }
 
@@ -222,7 +230,18 @@ List<RisoDettaglio> risoDettaglio(List<double> rrMs, RisoEsito e, {double scarto
     final h = tratti[k].length >= 20 ? analyzeHrv(tratti[k]) : null;
     if (h == null || h.durata < 120 || h.fr.length < 2) {
       out.add(RisoDettaglio(
-          atti: g.atti, valido: false, inLinea: g.inLinea, rmssd: null, sdnn: null, potPacer: null, quotaPacer: null, f: const [], p: const []));
+          atti: g.atti,
+          valido: false,
+          inLinea: g.inLinea,
+          rmssd: null,
+          sdnn: null,
+          potPacer: null,
+          quotaPacer: null,
+          f: const [],
+          p: const [],
+          rr: const [],
+          sd1: null,
+          sd2: null));
       continue;
     }
     final df = h.fr[1] - h.fr[0];
@@ -247,9 +266,33 @@ List<RisoDettaglio> risoDettaglio(List<double> rrMs, RisoEsito e, {double scarto
       quotaPacer: tot > 0 ? _finito(100 * pot / tot) : null,
       f: [for (var i = 0; i < h.fr.length; i++) if (h.fr[i] <= 0.25) h.fr[i]],
       p: [for (var i = 0; i < h.fr.length; i++) if (h.fr[i] <= 0.25) h.p[i]],
+      rr: h.rr,
+      sd1: h.isValid('SD1') ? _finito(h.m['SD1']) : null,
+      sd2: h.isValid('SD2') ? _finito(h.m['SD2']) : null,
     ));
   }
   return out;
+}
+
+/// Spettrogramma dell'intera seduta e istante (s dall'inizio della registrazione) del primo campione.
+class RisoSpettrogramma {
+  final HrvSpectrogram sg;
+  final double t0;
+  const RisoSpettrogramma(this.sg, this.t0);
+}
+
+/// Spettrogramma del tacogramma ricampionato a 4 Hz, con finestre di [finestraS] secondi sovrapposte al 90%.
+/// Null se la registrazione e' troppo corta. Con 64 s la risoluzione in frequenza e' di 0,016 Hz, il doppio
+/// della distanza fra due ritmi vicini: mostra l'andamento lungo i gradini, non separa i ritmi adiacenti.
+RisoSpettrogramma? risoSpettrogramma(List<double> rrMs, {double finestraS = 64}) {
+  if (rrMs.length < 40) return null;
+  final h = analyzeHrv(rrMs);
+  if (h == null) return null;
+  final nper = (finestraS * kHrvFs).round();
+  if (h.x.length < 2 * nper) return null;
+  final sg = hrvSpectrogram(h.x, kHrvFs, nper, (nper * 0.9).round());
+  if (sg.t.length < 2) return null;
+  return RisoSpettrogramma(sg, h.tt.first);
 }
 
 /// Analizza gli intervalli RR [rrMs] (ms, consecutivi, il primo parte dall'inizio della

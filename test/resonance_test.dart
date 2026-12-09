@@ -225,6 +225,53 @@ void main() {
       expect(d[3].valido, false);
       expect(d[3].rmssd, isNull);
       expect(d[3].f, isEmpty);
+      expect(d[3].rr, isEmpty);
+      expect(d[3].sd1, isNull);
+    });
+
+    test('dettaglio: RR del tratto e assi di Poincare coerenti con RMSSD', () {
+      final rr = _rr(centro: 5.5);
+      final e = risoAnalizza(rr)!;
+      final d = risoDettaglio(rr, e);
+      for (var k = 0; k < 5; k++) {
+        final x = d[k];
+        expect(x.rr.length > 100, true);
+        expect(x.sd1, isNotNull);
+        expect(x.sd2, isNotNull);
+        // SD1 = RMSSD / radice di 2 quando la media delle differenze e' nulla
+        expect(x.sd1!, closeTo(x.rmssd! / math.sqrt2, x.rmssd! * 0.03));
+        expect(x.sd2! > x.sd1!, true, reason: 'gradino $k: con oscillazione lenta SD2 supera SD1');
+      }
+    });
+
+    test('spettrogramma: la banda piu\' intensa segue il ritmo del pacer', () {
+      final rr = _rr(centro: 5.5);
+      final e = risoAnalizza(rr)!;
+      final g = risoSpettrogramma(rr)!;
+      final sg = g.sg;
+      expect(sg.t.length > 50, true);
+      expect(g.t0 >= 0 && g.t0 < 5, true);
+      var controllate = 0;
+      for (var k = 0; k < 5; k++) {
+        final f0 = kRisoRitmi[k] / 60;
+        for (var j = 0; j < sg.t.length; j++) {
+          final tc = g.t0 + sg.t[j];
+          // finestra di 64 s tutta dentro il gradino (con 3 s di margine)
+          if (tc < e.inizi[k] + 35 || tc > e.inizi[k + 1] - 35) continue;
+          var im = 0;
+          for (var i = 0; i < sg.f.length; i++) {
+            if (sg.f[i] < 0.04) continue;
+            if (sg.f[im] < 0.04 || sg.s[i][j] > sg.s[im][j]) im = i;
+          }
+          expect((sg.f[im] - f0).abs() <= 0.0165, true, reason: 'gradino $k t=$tc picco a ${sg.f[im]} contro $f0');
+          controllate++;
+        }
+      }
+      expect(controllate > 20, true);
+    });
+
+    test('spettrogramma: registrazione troppo corta', () {
+      expect(risoSpettrogramma([for (var i = 0; i < 100; i++) 900.0]), isNull);
     });
   });
 }

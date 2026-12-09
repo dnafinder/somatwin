@@ -11,6 +11,7 @@ import '../core/models.dart';
 import '../storage.dart';
 import 'poincare_plot.dart';
 import 'theme.dart';
+import 'viridis.dart';
 
 const Color _cT = Color(0xFF3E8EDE); // tonico
 const Color _cP = Color(0xFFD65DB1); // fasico
@@ -1223,21 +1224,6 @@ class _SpectrumPainter extends CustomPainter {
   bool shouldRepaint(covariant _SpectrumPainter old) => old.r != r || old.logY != logY || old.vlfBad != vlfBad || old.peak != peak;
 }
 
-Color _viridis(double t) {
-  const st = [
-    [68, 1, 84],
-    [59, 82, 139],
-    [33, 145, 140],
-    [94, 201, 98],
-    [253, 231, 37],
-  ];
-  final x = t.clamp(0.0, 1.0) * 4;
-  final i = math.min(3, x.floor());
-  final f = x - i;
-  int ch(int k) => (st[i][k] + (st[i + 1][k] - st[i][k]) * f).round();
-  return Color.fromARGB(255, ch(0), ch(1), ch(2));
-}
-
 class _SpecgramPainter extends CustomPainter {
   final HrvSpectrogram sg;
   final double t0;
@@ -1266,7 +1252,7 @@ class _SpecgramPainter extends CustomPainter {
         final x = t0 + sg.t[j];
         canvas.drawRect(
           Rect.fromLTRB(p.px(x - dt / 2), yt, p.px(x + dt / 2) + 0.6, yb + 0.6),
-          Paint()..color = _viridis((sg.s[i][j] - vmin) / (vmax - vmin)),
+          Paint()..color = viridis((sg.s[i][j] - vmin) / (vmax - vmin)),
         );
       }
     }
