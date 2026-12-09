@@ -164,7 +164,22 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   /// Esito della ricerca della risonanza: candidato, grafico a barre e tabella dei gradini.
   List<Widget> _risoRisultati(RisoEsito e, List<double> rrMs, TextTheme tt, ColorScheme cs) {
     String n(double? v, int d) => v == null ? '–' : v.toStringAsFixed(d);
-    final w = <Widget>[Text('Frequenza di risonanza', style: tt.titleMedium), const SizedBox(height: 4)];
+    final durs = [for (var k = 0; k < e.gradini.length; k++) e.inizi[k + 1] - e.inizi[k]];
+    final uguali = durs.every((d) => (d - durs.first).abs() < 0.5);
+    final durGrad = uguali
+        ? '${durs.first.round()} s ciascuno.'
+        : 'Ogni gradino dura circa 3 minuti, completati a respiri interi: ${durs.reduce((a, b) => a < b ? a : b).round()}–${durs.reduce((a, b) => a > b ? a : b).round()} s, così il ritmo cambia a espirazione finita.';
+    final w = <Widget>[
+      Text('Frequenza di risonanza', style: tt.titleMedium),
+      const SizedBox(height: 4),
+      Text(
+        'Protocollo a gradini (Lehrer): ${e.gradini.length} ritmi da ${n(e.gradini.first.atti, 1)} a ${n(e.gradini.last.atti, 1)} atti/min. $durGrad '
+        'Si analizza ogni gradino tranne i primi ${kRisoScartoS.round()} s, di assestamento al nuovo ritmo. '
+        'La letteratura non indica un ritmo migliore in assoluto e il risultato di una seduta può cambiare da un giorno all\'altro: è un\'indicazione, non una misura definitiva.',
+        style: tt.bodySmall,
+      ),
+      const SizedBox(height: 12),
+    ];
     final m = e.migliore;
     if (m == null) {
       w.add(Text(
@@ -234,21 +249,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       final spg = (_spgCache[rrMs] ??= risoSpettrogramma(rrMs));
       if (spg != null) w.addAll(_risoSpettrogramma(spg, e, tt, cs));
     }
-    final durs = [for (var k = 0; k < e.gradini.length; k++) e.inizi[k + 1] - e.inizi[k]];
-    final uguali = durs.every((d) => (d - durs.first).abs() < 0.5);
-    final durGrad = uguali
-        ? '${durs.first.round()} s ciascuno.'
-        : 'Ogni gradino dura circa 3 minuti, completati a respiri interi: ${durs.reduce((a, b) => a < b ? a : b).round()}–${durs.reduce((a, b) => a > b ? a : b).round()} s, così il ritmo cambia a espirazione finita.';
-    w.addAll([
-      const SizedBox(height: 8),
-      Text(
-        'Protocollo a gradini (Lehrer): ${e.gradini.length} ritmi da ${n(e.gradini.first.atti, 1)} a ${n(e.gradini.last.atti, 1)} atti/min. $durGrad '
-        'Si analizza ogni gradino tranne i primi ${kRisoScartoS.round()} s, di assestamento al nuovo ritmo. '
-        'La letteratura non indica un ritmo migliore in assoluto e il risultato di una seduta può cambiare da un giorno all\'altro: è un\'indicazione, non una misura definitiva.',
-        style: tt.bodySmall,
-      ),
-      const SizedBox(height: 16),
-    ]);
+    w.add(const SizedBox(height: 16));
     return w;
   }
 
