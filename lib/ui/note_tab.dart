@@ -167,7 +167,7 @@ class NoteTab extends StatelessWidget {
       'Punteggio HRV',
       'Solo nel tonico, con sesso ed età dal profilo. Posiziona l\'RMSSD tra il 2° percentile (0) e il 98° (100) della propria fascia, '
           'con interpolazione lineare su ln RMSSD: 50 è circa la mediana ma non coincide con essa. Fuori dal 2°-98° il punteggio resta a 0 o a 100 e la tessera lo dice. '
-          'Le quattro fasce (basso sotto 25, sotto la media 25-50, buono 50-75, eccellente da 75) sono quelle della pagina HRV Score del sito chomsky.uni-trier.de, che non cita fonti: sono linee guida generali, non soglie validate. '
+          'Le quattro fasce (basso sotto 25, sotto la media 25-50, buono 50-75, eccellente da 75) sono di orientamento, non soglie validate. '
           'Qui si applicano al punteggio ancorato al riferimento, quindi «sotto la media» vuol dire sotto il centro dell\'intervallo dei coetanei dello stesso sesso. '
           'Non è un percentile: la fonte dà solo mediana, 2° e 98°. '
           'Riferimento: Tegegne et al., Eur J Prev Cardiol 2020;27(19):2191-2194, doi 10.1177/2047487319872567, coorte Lifelines, ECG a riposo di 10 secondi, RMSSD non corretto. '
