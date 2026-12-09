@@ -589,6 +589,82 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     );
   }
 
+  static const List<Color> _cFasce = [Color(0xFFD9534F), Color(0xFFE0A100), Color(0xFF3FA34D), Color(0xFF3E8EDE)];
+
+  Widget _scoreTile(HrvScore sc, TextTheme tt) {
+    final f = hrvScoreFascia(sc.punteggio);
+    final c = _cFasce[f];
+    final nota = sc.grezzo < 0
+        ? 'RMSSD sotto il 2° percentile\n'
+        : sc.grezzo > 100
+            ? 'RMSSD sopra il 98° percentile\n'
+            : '';
+    return Container(
+      width: 2 * 150 * kLabelScale + 8,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(border: Border.all(color: _cGrid), borderRadius: BorderRadius.circular(8)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Punteggio HRV', style: tt.bodySmall),
+        const SizedBox(height: 2),
+        Row(children: [
+          Text('${sc.punteggio.round()} / 100', style: tt.titleMedium),
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: c.withAlpha(46),
+              border: Border.all(color: c),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(kHrvScoreFasce[f], style: tt.bodySmall?.copyWith(color: c, fontWeight: FontWeight.w600)),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        LayoutBuilder(builder: (context, box) {
+          final w = box.maxWidth;
+          final x = (sc.punteggio / 100 * w).clamp(0.0, w).toDouble();
+          return SizedBox(
+            height: 22,
+            width: w,
+            child: Stack(children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 8,
+                height: 8,
+                child: Row(children: [
+                  for (var i = 0; i < 4; i++)
+                    Expanded(
+                      child: Container(
+                        margin: EdgeInsets.only(right: i < 3 ? 2 : 0),
+                        decoration: BoxDecoration(
+                          color: _cFasce[i].withAlpha(i == f ? 230 : 90),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+              Positioned(
+                left: (x - 2).clamp(0.0, w - 4).toDouble(),
+                top: 2,
+                width: 4,
+                height: 20,
+                child: Container(decoration: BoxDecoration(color: Theme.of(context).colorScheme.onSurface, borderRadius: BorderRadius.circular(2))),
+              ),
+            ]),
+          );
+        }),
+        const SizedBox(height: 4),
+        Text(
+          '$nota${sc.sesso == 'M' ? 'uomini' : 'donne'} ${sc.fascia} anni\n'
+          'mediana ${hrvFx(sc.mediana, 1)} ms · 2°-98° percentile ${hrvFx(sc.p2, 1)}-${hrvFx(sc.p98, 1)} ms',
+          style: tt.bodySmall,
+        ),
+      ]),
+    );
+  }
+
   Widget _tiles(List<Widget> tiles) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Wrap(spacing: 8, runSpacing: 8, children: tiles),
@@ -708,17 +784,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     if (ok('RMSSD')) tiles.add(_tile('RMSSD', '${hrvFx(r.m['RMSSD']!, 1)} ms', '', tt));
     if (tonic && ok('RMSSD')) {
       final sc = hrvScore(r.m['RMSSD']!, _sex, _age());
-      if (sc != null) {
-        final sotto = sc.grezzo < 0, sopra = sc.grezzo > 100;
-        tiles.add(_tile(
-          'Punteggio HRV',
-          '${sc.punteggio.round()} / 100',
-          '${sotto ? 'RMSSD sotto il 2° percentile\n' : sopra ? 'RMSSD sopra il 98° percentile\n' : ''}'
-              '${sc.sesso == 'M' ? 'uomini' : 'donne'} ${sc.fascia} anni\n'
-              'mediana ${hrvFx(sc.mediana, 1)} ms\n2°-98° percentile ${hrvFx(sc.p2, 1)}-${hrvFx(sc.p98, 1)} ms',
-          tt,
-        ));
-      }
+      if (sc != null) tiles.add(_scoreTile(sc, tt));
     }
     if (ok('pNN50_%')) tiles.add(_tile('pNN50', '${hrvFx(r.m['pNN50_%']!, 1)} %', '', tt));
     if (ok('SDNN')) {

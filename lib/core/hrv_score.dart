@@ -51,3 +51,13 @@ HrvScore? hrvScore(double rmssd, String sesso, int eta) {
   final g = 100 * (math.log(rmssd) - math.log(p2)) / (math.log(p98) - math.log(p2));
   return HrvScore(g.clamp(0.0, 100.0).toDouble(), g, sesso, kTegegneFasce[i], med, p2, p98);
 }
+
+/// Fasce del punteggio: 0-25, 25-50, 50-75, 75-100 (estremo inferiore incluso).
+const List<String> kHrvScoreFasce = ['Basso', 'Sotto la media', 'Buono', 'Eccellente'];
+
+int hrvScoreFascia(double punteggio) {
+  if (punteggio < 25) return 0;
+  if (punteggio < 50) return 1;
+  if (punteggio < 75) return 2;
+  return 3;
+}
