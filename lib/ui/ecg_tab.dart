@@ -208,21 +208,14 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       const SizedBox(height: 8),
     ]);
     bool forte(RisoGradino g) => m != null && g.atti == m;
-    w.add(Table(
-      columnWidths: const {0: FlexColumnWidth(1.1), 1: FlexColumnWidth(1), 2: FlexColumnWidth(1.2)},
-      children: [
-        TableRow(children: [
-          _cellaTab('atti/min', tt, testa: true),
-          _cellaTab('LF ms²', tt, testa: true),
-          _cellaTab('ampiezza bpm', tt, testa: true),
-        ]),
-        for (final g in e.gradini)
-          TableRow(children: [
-            _cellaTab(n(g.atti, 1), tt, forte: forte(g), grande: true),
-            _cellaTab(g.valido ? n(g.lf, 0) : '–', tt, forte: forte(g), grande: true),
-            _cellaTab(g.valido ? n(g.rsa, 1) : '–', tt, forte: forte(g), grande: true),
-          ]),
+    w.add(_tabella(
+      const ['ritmo\natti/min', 'LF\nms²', 'ampiezza\nbpm'],
+      [
+        for (final g in e.gradini) [n(g.atti, 1), g.valido ? n(g.lf, 0) : '–', g.valido ? n(g.rsa, 1) : '–']
       ],
+      [for (final g in e.gradini) forte(g)],
+      tt,
+      cs,
     ));
     for (final g in e.gradini) {
       if (g.valido) continue;
@@ -259,20 +252,35 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     return w;
   }
 
-  /// Cella di tabella allineata a destra; [testa] per l'intestazione, [forte] per la riga del ritmo candidato.
-  Widget _cellaTab(String t, TextTheme tt, {bool forte = false, bool testa = false, bool grande = false}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Text(
-          t,
-          textAlign: TextAlign.right,
-          style: (testa ? tt.labelSmall : (grande ? tt.bodyMedium : tt.bodySmall))?.copyWith(fontWeight: forte ? FontWeight.w700 : null),
-        ),
-      );
+  /// Tabella di colonne numeriche: intestazione su due righe, numeri a destra, righe separate da un filetto
+  /// e riga evidenziata (e in grassetto) per il ritmo candidato.
+  Widget _tabella(List<String> teste, List<List<String>> righe, List<bool> evid, TextTheme tt, ColorScheme cs) {
+    Widget c(String t, {bool testa = false, bool forte = false}) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          child: Text(
+            t,
+            textAlign: TextAlign.right,
+            style: (testa ? tt.labelSmall : tt.bodyMedium)?.copyWith(fontWeight: forte ? FontWeight.w700 : null),
+          ),
+        );
+    return Table(
+      defaultColumnWidth: const FlexColumnWidth(1),
+      defaultVerticalAlignment: TableCellVerticalAlignment.bottom,
+      border: TableBorder(horizontalInside: BorderSide(color: cs.outlineVariant, width: 0.6)),
+      children: [
+        TableRow(children: [for (final t in teste) c(t, testa: true)]),
+        for (var i = 0; i < righe.length; i++)
+          TableRow(
+            decoration: evid[i] ? BoxDecoration(color: cs.primary.withAlpha(34)) : null,
+            children: [for (final t in righe[i]) c(t, forte: evid[i])],
+          ),
+      ],
+    );
+  }
 
   /// Spettro, potenza al pacer, RMSSD e SDNN di ogni gradino.
   List<Widget> _risoDettaglio(List<RisoDettaglio> det, double? migliore, TextTheme tt, ColorScheme cs) {
     String n(double? v, int d) => v == null ? '–' : v.toStringAsFixed(d);
-    Widget cella(String t, {bool forte = false, bool testa = false}) => _cellaTab(t, tt, forte: forte, testa: testa);
     final fuori = det.any((d) => d.valido && !d.inLinea);
     return [
       Text('Dettaglio per gradino', style: tt.titleSmall),
@@ -284,41 +292,27 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       ),
       const SizedBox(height: 4),
       Text(
-        'Spettro di ogni gradino (frequenza in Hz), con la stessa scala verticale. La fascia colorata è quella del pacer, ±${kRisoBandaHz.toString().replaceAll('.', ',')} Hz. '
+        'Spettro della frequenza cardiaca in ogni gradino: in orizzontale la frequenza in Hz (0,1 Hz sono 6 respiri al minuto), in verticale quanta oscillazione c\'è a quella frequenza, con la stessa scala per tutti i gradini. '
+        'La linea verticale è il ritmo del pacer e la fascia colorata il suo intorno, ±${kRisoBandaHz.toString().replaceAll('.', ',')} Hz. '
+        'Un picco sulla linea vuol dire che il cuore segue il respiro guidato. '
         'Con circa 130 s la risoluzione dello spettro è di 0,008 Hz, la stessa distanza che separa due ritmi vicini: per questo si misura la potenza nella fascia del pacer e non la posizione del picco.',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 8),
-      Table(
-        columnWidths: const {
-          0: FlexColumnWidth(1.3),
-          1: FlexColumnWidth(1),
-          2: FlexColumnWidth(1),
-          3: FlexColumnWidth(1.4),
-          4: FlexColumnWidth(1),
-        },
-        children: [
-          TableRow(children: [
-            cella('atti/min', testa: true),
-            cella('RMSSD ms', testa: true),
-            cella('SDNN ms', testa: true),
-            cella('al pacer ms²', testa: true),
-            cella('quota %', testa: true),
-          ]),
+      _tabella(
+        const ['ritmo\natti/min', 'RMSSD\nms', 'SDNN\nms', 'al pacer\nms²', 'quota\n%'],
+        [
           for (final d in det)
-            TableRow(children: [
-              cella('${n(d.atti, 1)}${d.valido && !d.inLinea ? ' *' : ''}', forte: migliore != null && d.atti == migliore),
-              cella(n(d.rmssd, 0), forte: migliore != null && d.atti == migliore),
-              cella(n(d.sdnn, 0), forte: migliore != null && d.atti == migliore),
-              cella(n(d.potPacer, 0), forte: migliore != null && d.atti == migliore),
-              cella(n(d.quotaPacer, 0), forte: migliore != null && d.atti == migliore),
-            ]),
+            ['${n(d.atti, 1)}${d.valido && !d.inLinea ? ' *' : ''}', n(d.rmssd, 0), n(d.sdnn, 0), n(d.potPacer, 0), n(d.quotaPacer, 0)]
         ],
+        [for (final d in det) migliore != null && d.atti == migliore],
+        tt,
+        cs,
       ),
       const SizedBox(height: 4),
       Text(
         'Al pacer: potenza nella fascia del pacer. Quota: la sua percentuale sulla potenza totale da 0,003 a 0,4 Hz. '
-        'RMSSD e SDNN sono del tratto analizzato. In grassetto il ritmo candidato.'
+        'RMSSD e SDNN sono del tratto analizzato. Il ritmo candidato è evidenziato.'
         '${fuori ? ' * Il respiro misurato non segue il pacer: il gradino non entra nella scelta del ritmo.' : ''} '
         'È una sola seduta, con circa due minuti per ritmo: le differenze piccole fra ritmi vicini non vanno lette come reali.',
         style: tt.bodySmall,
