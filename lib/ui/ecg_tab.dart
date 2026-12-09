@@ -207,17 +207,31 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       Text('Barre piene: potenza LF (colore del tema) e ampiezza picco-valle (magenta), ciascuna rapportata al massimo dei gradini validi. Barre vuote: gradino non valido.', style: tt.bodySmall),
       const SizedBox(height: 8),
     ]);
+    bool forte(RisoGradino g) => m != null && g.atti == m;
+    w.add(Table(
+      columnWidths: const {0: FlexColumnWidth(1.1), 1: FlexColumnWidth(1), 2: FlexColumnWidth(1.2)},
+      children: [
+        TableRow(children: [
+          _cellaTab('atti/min', tt, testa: true),
+          _cellaTab('LF ms²', tt, testa: true),
+          _cellaTab('ampiezza bpm', tt, testa: true),
+        ]),
+        for (final g in e.gradini)
+          TableRow(children: [
+            _cellaTab(n(g.atti, 1), tt, forte: forte(g), grande: true),
+            _cellaTab(g.valido ? n(g.lf, 0) : '–', tt, forte: forte(g), grande: true),
+            _cellaTab(g.valido ? n(g.rsa, 1) : '–', tt, forte: forte(g), grande: true),
+          ]),
+      ],
+    ));
     for (final g in e.gradini) {
-      w.add(_riga(
-        '${n(g.atti, 1)} atti/min',
-        g.valido
-            ? 'LF ${n(g.lf, 0)} ms² · ampiezza ${n(g.rsa, 1)} bpm'
-            : (g.durataS <= 0
-                ? 'dati insufficienti'
-                : g.inLinea
-                    ? 'tratto troppo breve'
-                    : 'respiro misurato ${n(g.respiro, 1)}, fuori dal pacer'),
-        tt,
+      if (g.valido) continue;
+      w.add(Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          '${n(g.atti, 1)} atti/min: ${g.durataS <= 0 ? 'dati insufficienti' : g.inLinea ? 'tratto troppo breve' : 'respiro misurato ${n(g.respiro, 1)}, fuori dal pacer'}.',
+          style: tt.bodySmall,
+        ),
       ));
     }
     final det = (_detCache[rrMs] ??= risoDettaglio(rrMs, e));
@@ -245,17 +259,20 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     return w;
   }
 
+  /// Cella di tabella allineata a destra; [testa] per l'intestazione, [forte] per la riga del ritmo candidato.
+  Widget _cellaTab(String t, TextTheme tt, {bool forte = false, bool testa = false, bool grande = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Text(
+          t,
+          textAlign: TextAlign.right,
+          style: (testa ? tt.labelSmall : (grande ? tt.bodyMedium : tt.bodySmall))?.copyWith(fontWeight: forte ? FontWeight.w700 : null),
+        ),
+      );
+
   /// Spettro, potenza al pacer, RMSSD e SDNN di ogni gradino.
   List<Widget> _risoDettaglio(List<RisoDettaglio> det, double? migliore, TextTheme tt, ColorScheme cs) {
     String n(double? v, int d) => v == null ? '–' : v.toStringAsFixed(d);
-    Widget cella(String t, {bool forte = false, bool testa = false}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Text(
-            t,
-            textAlign: TextAlign.right,
-            style: (testa ? tt.labelSmall : tt.bodySmall)?.copyWith(fontWeight: forte ? FontWeight.w700 : null),
-          ),
-        );
+    Widget cella(String t, {bool forte = false, bool testa = false}) => _cellaTab(t, tt, forte: forte, testa: testa);
     final fuori = det.any((d) => d.valido && !d.inLinea);
     return [
       Text('Dettaglio per gradino', style: tt.titleSmall),
