@@ -455,6 +455,24 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     });
   }
 
+  List<Widget> _importaBlocco(TextTheme tt) => [
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _importaFram,
+          icon: const Icon(Icons.upload_file),
+          label: const Text('Importa un file RR'),
+        ),
+        if (_impRr != null) ...[
+          const SizedBox(height: 12),
+          Text('File importato: $_impNome', style: tt.bodySmall),
+          FragView(rr: _impRr!),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(onPressed: () => setState(() => _impRr = null), child: const Text('Chiudi')),
+          ),
+        ],
+      ];
+
   Future<void> _importaFram() async {
     void dillo(String m) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -719,6 +737,13 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         'La registrazione funziona solo nell\'app Android, non nella versione web.',
         style: tt.bodyLarge,
       ));
+      children.addAll([
+        const SizedBox(height: 20),
+        Text('Frammentazione', style: tt.titleMedium),
+        const SizedBox(height: 4),
+        Text('Qui si può importare un file RR di circa 20 minuti e vederne la frammentazione (PIP e PSS).', style: tt.bodySmall),
+        ..._importaBlocco(tt),
+      ]);
     } else {
       switch (_f) {
         case _Fase.riposo:
@@ -734,28 +759,12 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
             ]),
             if (_modo == _Modo.frammentazione) ...[
               const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _importaFram,
-                icon: const Icon(Icons.upload_file),
-                label: const Text('Importa un file RR'),
-              ),
-              if (_impRr != null) ...[
-                const SizedBox(height: 12),
-                Text('File importato: $_impNome', style: tt.bodySmall),
-                FragView(rr: _impRr!),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(onPressed: () => setState(() => _impRr = null), child: const Text('Chiudi')),
-                ),
-              ],
-            ],
-            if (_modo == _Modo.frammentazione) ...
-              const SizedBox(height: 12),
               Text(
                 'Circa 20 minuti, seduto e fermo, respiro spontaneo: oltre mille battiti. '
                 'È un test a parte e non va nell\'HRV. Misura la frammentazione del ritmo (PIP e PSS).',
                 style: tt.bodySmall,
               ),
+              ..._importaBlocco(tt),
             ],
             if (_modo == _Modo.fasico) ...[
               const SizedBox(height: 12),
