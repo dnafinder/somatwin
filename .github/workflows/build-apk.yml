@@ -54,6 +54,8 @@ jobs:
           cat >> "$k" <<'KOTLIN'
           
           import android.content.Context
+          import android.media.AudioAttributes
+          import android.media.AudioManager
           import android.os.Build
           import android.os.VibrationEffect
           import android.os.Vibrator
@@ -73,15 +75,45 @@ jobs:
                   }
               }
 
+              // Uso "sveglia": non dipende dall'intensita' impostata per il tocco o per i contenuti multimediali.
+              private fun attributi(): AudioAttributes =
+                  AudioAttributes.Builder()
+                      .setUsage(AudioAttributes.USAGE_ALARM)
+                      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                      .build()
+
+              @Suppress("DEPRECATION")
+              private fun scuoti(ms: Long): Boolean {
+                  val v = vibratore() ?: return false
+                  if (!v.hasVibrator()) return false
+                  v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE), attributi())
+                  return true
+              }
+
+              private fun info(): String {
+                  val v = vibratore()
+                  val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                  val audio = when (am.ringerMode) {
+                      AudioManager.RINGER_MODE_SILENT -> "silenzioso"
+                      AudioManager.RINGER_MODE_VIBRATE -> "vibrazione"
+                      else -> "suoneria"
+                  }
+                  val motore = if (v != null && v.hasVibrator()) "presente" else "assente"
+                  val ampiezza = if (v != null && v.hasAmplitudeControl()) "si" else "no"
+                  return "Android " + Build.VERSION.SDK_INT + ", " + Build.MANUFACTURER + " " + Build.MODEL +
+                      ", motorino " + motore + ", intensita regolabile " + ampiezza + ", audio " + audio
+              }
+
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                   super.configureFlutterEngine(flutterEngine)
                   MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "somatwin/vibra").setMethodCallHandler { call, result ->
-                      if (call.method == "vibra") {
-                          val ms = ((call.arguments as? Int) ?: 150).toLong()
-                          vibratore()?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
-                          result.success(null)
-                      } else {
-                          result.notImplemented()
+                      when (call.method) {
+                          "vibra" -> {
+                              val ms = ((call.arguments as? Int) ?: 150).toLong()
+                              result.success(scuoti(ms))
+                          }
+                          "info" -> result.success(info())
+                          else -> result.notImplemented()
                       }
                   }
               }

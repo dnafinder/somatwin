@@ -9,6 +9,7 @@ import '../core/hrv.dart';
 import '../core/models.dart';
 import '../ecg_source.dart';
 import '../storage.dart';
+import '../vibra.dart';
 import 'confirm.dart';
 import 'pacer_view.dart';
 import 'taco.dart';
@@ -252,6 +253,22 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
       _trascorsi = _durS.round();
       _f = _Fase.fine;
     });
+  }
+
+  Future<void> _provaVibrazione() async {
+    final partita = await vibra(500);
+    final info = await vibraInfo();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Prova della vibrazione'),
+        content: Text(
+          '${partita ? 'Richiesta inviata al motorino: dovresti averlo sentito per mezzo secondo.' : 'Richiesta non partita: il motorino non risponde.'}\n\n$info',
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Chiudi'))],
+      ),
+    );
   }
 
   static String _mmss(double sec) {
@@ -548,6 +565,14 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
           subtitle: const Text('Chiudi Polar Beat e Polar Flow. Il conteggio parte con il segnale pulito.'),
           value: _conEcg,
           onChanged: (v) => setState(() => _conEcg = v),
+        ));
+        c.add(Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _provaVibrazione,
+            icon: const Icon(Icons.vibration),
+            label: const Text('Prova la vibrazione'),
+          ),
         ));
         c.add(const SizedBox(height: 8));
         c.add(FilledButton.icon(
