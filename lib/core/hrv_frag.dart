@@ -21,7 +21,11 @@ class HrvFrag {
 
   /// Intervallo al 95 % di PIP con approssimazione binomiale: assume punti indipendenti, quindi è ottimistico.
   final double pipLo, pipHi;
-  const HrvFrag(this.punti, this.inflessioni, this.segmenti, this.incrementi, this.pip, this.ials, this.pss, this.pipLo, this.pipHi);
+
+  /// Numero di segmenti per lunghezza: indici 0..6 = lunghezza 1..7, indice 7 = 8 o più.
+  final List<int> istogramma;
+  const HrvFrag(this.punti, this.inflessioni, this.segmenti, this.incrementi, this.pip, this.ials, this.pss, this.pipLo, this.pipHi,
+      this.istogramma);
 }
 
 const int kFragMinBeats = 200;
@@ -62,8 +66,10 @@ HrvFrag? hrvFragmentation(List<double> nn, List<bool> bad) {
   if (punti < kFragMinBeats - 2 - 2) return null;
   // segmenti: incrementi i validi se i punti i e i+1 non sono esclusi
   var segs = 0, incr = 0, corti = 0, run = 0, runSign = 0;
+  final hist = List<int>.filled(8, 0);
   void chiudi() {
     if (run > 0) {
+      hist[run >= 8 ? 7 : run - 1]++;
       segs++;
       incr += run;
       if (run < 3) corti += run;
@@ -89,7 +95,7 @@ HrvFrag? hrvFragmentation(List<double> nn, List<bool> bad) {
   final se = _sqrt(p * (1 - p) / punti);
   final lo = (p - 1.96 * se).clamp(0.0, 1.0).toDouble();
   final hi = (p + 1.96 * se).clamp(0.0, 1.0).toDouble();
-  return HrvFrag(punti, infl, segs, incr, 100 * p, segs / incr, 100 * corti / incr, 100 * lo, 100 * hi);
+  return HrvFrag(punti, infl, segs, incr, 100 * p, segs / incr, 100 * corti / incr, 100 * lo, 100 * hi, hist);
 }
 
 double _sqrt(double x) {

@@ -174,6 +174,15 @@ class NoteTab extends StatelessWidget {
           'La finestra è di 10 secondi e il nostro RMSSD è su 5 minuti: il confronto è indicativo. La posizione del soggetto non è indicata nel lavoro.',
     ),
     (
+      'Frammentazione',
+      'Test a parte, da una registrazione lunga (circa 20 minuti, almeno 200 battiti validi). Un punto di inflessione è un battito in cui la variazione dell\'intervallo cambia segno o si annulla. '
+          'PIP è la quota di punti di inflessione sul totale, con intervallo di confidenza al 95 % che assume i punti indipendenti e quindi è ottimistico. '
+          'I tratti sono sequenze di incrementi con lo stesso segno, corti se sotto 3 incrementi; PSS è la quota di incrementi che stanno in tratti corti. '
+          'Gli intervalli corretti e quelli vicini sono esclusi. Il metodo è quello di Costa, Davis e Goldberger, Front Physiol 2017;8:255, doi 10.3389/fphys.2017.00255, '
+          'descritto su registrazioni Holter di 24 ore: per i 5-20 minuti non esiste un riferimento pubblicato, quindi i valori sono descrittivi e non si confrontano con le tabelle di quel lavoro. '
+          'Un rumore bianco dà PIP intorno al 67 %. PAS e IALS non sono mostrati.',
+    ),
+    (
       'Confronto tonico e fasico',
       'Letture fatte a ore, posture o condizioni diverse non sono confrontabili del tutto: RMSSD e FC variano con ora, postura, pasto e movimento. '
           'La variazione è (fasico − tonico) / tonico.',
