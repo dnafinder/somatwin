@@ -31,7 +31,12 @@ class PacerView extends StatefulWidget {
   /// Tempo di sessione trascorso e totale, in secondi: se dati, compaiono sotto il cerchio come "m:ss / m:ss".
   final double? sessioneS;
   final int? totaleS;
-  const PacerView({super.key, required this.schema, this.sessioneS, this.totaleS});
+
+  /// Se dato, il pacer fa questo numero di atti completi e poi chiama [onCompletato]
+  /// (a espirazione finita); senza, gira all'infinito.
+  final int? cicli;
+  final VoidCallback? onCompletato;
+  const PacerView({super.key, required this.schema, this.sessioneS, this.totaleS, this.cicli, this.onCompletato});
 
   @override
   State<PacerView> createState() => _PacerViewState();
@@ -40,16 +45,33 @@ class PacerView extends StatefulWidget {
 class _PacerViewState extends State<PacerView> with SingleTickerProviderStateMixin {
   late final AnimationController _c;
   late BioFase _fase;
+  int _fatti = 0;
 
   @override
   void initState() {
     super.initState();
     final s = widget.schema;
     _fase = s.fase(0);
-    _c = AnimationController(vsync: this, duration: Duration(milliseconds: (s.cicloS * 1000).round()))..repeat();
+    _c = AnimationController(vsync: this, duration: Duration(milliseconds: (s.cicloS * 1000).round()));
     _c.addListener(_tick);
+    if (widget.cicli == null) {
+      _c.repeat();
+    } else {
+      _c.addStatusListener(_stato);
+      _c.forward();
+    }
     HapticFeedback.mediumImpact();
     vibra();
+  }
+
+  void _stato(AnimationStatus st) {
+    if (st != AnimationStatus.completed) return;
+    _fatti++;
+    if (_fatti < widget.cicli!) {
+      _c.forward(from: 0);
+    } else if (mounted) {
+      widget.onCompletato?.call();
+    }
   }
 
   void _tick() {

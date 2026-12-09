@@ -1,5 +1,6 @@
 /// Ricerca della frequenza di risonanza respiratoria: cinque gradini di respiro
-/// guidato, da 6,5 a 4,5 atti/min a passi di 0,5, ciascuno di 3 minuti (protocollo a
+/// guidato, da 6,5 a 4,5 atti/min a passi di 0,5, ciascuno di circa 3 minuti e fatto di
+/// atti respiratori interi, cosi' il ritmo cambia a espirazione finita (protocollo a
 /// gradini di Lehrer). Per ogni gradino si misurano la potenza LF e l'ampiezza
 /// picco-valle della frequenza cardiaca; il ritmo che le rende entrambe massime
 /// e' il candidato.
@@ -10,21 +11,44 @@ import 'hrv.dart';
 /// Ritmi dei gradini, in atti al minuto, nell'ordine in cui si fanno.
 const List<double> kRisoRitmi = [6.5, 6.0, 5.5, 5.0, 4.5];
 
-/// Durata di un gradino (s).
+/// Durata nominale di un gradino (s): ogni gradino dura i cicli respiratori interi
+/// necessari per arrivare ad almeno questo tempo, cosi' finisce a espirazione completata.
 const double kRisoGradinoS = 180;
 
 /// Secondi iniziali di ogni gradino che non entrano nell'analisi (assestamento al nuovo ritmo):
 /// restano gli ultimi 130 s, cosi' la durata supera sempre i 120 s che LF richiede.
 const double kRisoScartoS = 50;
 
+/// Atti completi di un gradino a [atti] atti/min: i piu' piccoli che coprono almeno [gradinoS] s.
+int risoCicli(double atti, {double gradinoS = kRisoGradinoS}) => (gradinoS * atti / 60 - 1e-9).ceil();
+
+/// Durata effettiva (s) del gradino a [atti] atti/min: cicli interi, mai meno di [gradinoS].
+double risoDurataGradinoS(double atti, {double gradinoS = kRisoGradinoS}) =>
+    risoCicli(atti, gradinoS: gradinoS) * 60.0 / atti;
+
+/// Istanti (s dall'inizio) in cui comincia ogni gradino di [ritmi], con in coda la fine dell'ultimo.
+List<double> risoInizi(List<double> ritmi, {double gradinoS = kRisoGradinoS}) {
+  final out = <double>[0];
+  for (final r in ritmi) {
+    out.add(out.last + risoDurataGradinoS(r, gradinoS: gradinoS));
+  }
+  return out;
+}
+
+/// Inizi dei gradini del protocollo (l'ultimo elemento e' la fine).
+final List<double> kRisoInizi = risoInizi(kRisoRitmi);
+
 /// Durata totale della registrazione utile (s).
-double get kRisoTotaleS => kRisoRitmi.length * kRisoGradinoS;
+double get kRisoTotaleS => kRisoInizi.last;
 
 /// Indice del gradino in corso al secondo [t] dall'inizio della registrazione;
 /// null se non e' ancora iniziata o e' finita.
 int? risoGradinoAl(double t) {
   if (t < 0 || t >= kRisoTotaleS) return null;
-  return (t / kRisoGradinoS).floor();
+  for (var k = 0; k < kRisoRitmi.length; k++) {
+    if (t < kRisoInizi[k + 1]) return k;
+  }
+  return null;
 }
 
 /// Secondi di inspirazione (uguali a quelli di espirazione) per un ritmo in atti/min.
@@ -88,13 +112,16 @@ class RisoGradino {
 class RisoEsito {
   final List<RisoGradino> gradini;
 
+  /// Istanti (s) in cui comincia ogni gradino, con in coda la fine dell'ultimo.
+  final List<double> inizi;
+
   /// Ritmo candidato (atti/min); null se i gradini validi sono meno di tre.
   final double? migliore;
 
   /// Ritmo con la potenza LF piu' alta e quello con l'ampiezza picco-valle piu' alta.
   final double? perLf;
   final double? perRsa;
-  const RisoEsito(this.gradini, this.migliore, this.perLf, this.perRsa);
+  const RisoEsito(this.gradini, this.inizi, this.migliore, this.perLf, this.perRsa);
 
   bool get concordi => perLf != null && perLf == perRsa;
 
@@ -107,21 +134,27 @@ class RisoEsito {
 
   Map<String, dynamic> toJson() => {
         'gradini': [for (final g in gradini) g.toJson()],
+        'inizi': [for (final v in inizi) (v * 100).round() / 100],
         'migliore': migliore,
         'perLf': perLf,
         'perRsa': perRsa,
       };
 
-  factory RisoEsito.fromJson(Map<String, dynamic> j) => RisoEsito(
-        [for (final g in (j['gradini'] as List)) RisoGradino.fromJson(g as Map<String, dynamic>)],
-        _n(j['migliore']),
-        _n(j['perLf']),
-        _n(j['perRsa']),
-      );
+  /// Le sedute salvate prima dei gradini a cicli interi non hanno 'inizi': erano gradini da 180 s esatti.
+  factory RisoEsito.fromJson(Map<String, dynamic> j) {
+    final gr = [for (final g in (j['gradini'] as List)) RisoGradino.fromJson(g as Map<String, dynamic>)];
+    final raw = j['inizi'] as List?;
+    final inizi = raw != null
+        ? [for (final v in raw) (v as num).toDouble()]
+        : [for (var k = 0; k <= gr.length; k++) k * kRisoGradinoS];
+    return RisoEsito(gr, inizi, _n(j['migliore']), _n(j['perLf']), _n(j['perRsa']));
+  }
+
 }
 
 /// Analizza gli intervalli RR [rrMs] (ms, consecutivi, il primo parte dall'inizio della
-/// registrazione) dividendoli nei gradini. Il tempo si ricostruisce sommando gli RR.
+/// registrazione) dividendoli nei gradini, ciascuno di cicli respiratori interi (vedi
+/// [risoDurataGradinoS]). Il tempo si ricostruisce sommando gli RR.
 /// Null se gli RR coprono meno di due gradini.
 RisoEsito? risoAnalizza(
   List<double> rrMs, {
@@ -138,10 +171,11 @@ RisoEsito? risoAnalizza(
   }
   if (c < 2 * gradinoS) return null;
 
+  final inizi = risoInizi(ritmi, gradinoS: gradinoS);
   final out = <RisoGradino>[];
   for (var k = 0; k < ritmi.length; k++) {
-    final t0 = k * gradinoS + scartoS;
-    final t1 = (k + 1) * gradinoS;
+    final t0 = inizi[k] + scartoS;
+    final t1 = inizi[k + 1];
     final tratto = <double>[
       for (var i = 0; i < rrMs.length; i++)
         if (fine[i] > t0 && fine[i] <= t1) rrMs[i]
@@ -176,13 +210,13 @@ RisoEsito? risoAnalizza(
   }
 
   final ok = [for (final g in out) if (g.valido) g];
-  if (ok.length < 3) return RisoEsito(out, null, null, null);
+  if (ok.length < 3) return RisoEsito(out, inizi, null, null, null);
   var maxLf = 0.0, maxRsa = 0.0;
   for (final g in ok) {
     if (g.lf! > maxLf) maxLf = g.lf!;
     if (g.rsa! > maxRsa) maxRsa = g.rsa!;
   }
-  if (maxLf <= 0 || maxRsa <= 0) return RisoEsito(out, null, null, null);
+  if (maxLf <= 0 || maxRsa <= 0) return RisoEsito(out, inizi, null, null, null);
   RisoGradino best = ok.first, bestLf = ok.first, bestRsa = ok.first;
   var bestScore = -1.0;
   for (final g in ok) {
@@ -194,5 +228,5 @@ RisoEsito? risoAnalizza(
     if (g.lf! > bestLf.lf!) bestLf = g;
     if (g.rsa! > bestRsa.rsa!) bestRsa = g;
   }
-  return RisoEsito(out, best.atti, bestLf.atti, bestRsa.atti);
+  return RisoEsito(out, inizi, best.atti, bestLf.atti, bestRsa.atti);
 }

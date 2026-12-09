@@ -55,6 +55,9 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   int _durFas = 120;
   _Modo _modoRec = _Modo.tonico;
   int _durRec = kEcgSecondi;
+
+  /// Gradino in corso nella risonanza (0-4).
+  int _gRis = 0;
   ({String id, String name})? _fascia;
 
   @override
@@ -186,8 +189,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       Text('Tacogramma', style: tt.titleSmall),
       TacoView(
         rrMs: rrMs,
-        marcatori: [for (var k = 0; k < kRisoRitmi.length; k++) k * kRisoGradinoS],
-        etichette: [for (final r in kRisoRitmi) r.toStringAsFixed(1)],
+        marcatori: [for (var k = 0; k < e.gradini.length; k++) e.inizi[k]],
+        etichette: [for (final g in e.gradini) g.atti.toStringAsFixed(1)],
       ),
       Text('Le linee verticali sono i gradini, con il ritmo guidato in atti/min. Il tempo si ricostruisce sommando gli intervalli.', style: tt.bodySmall),
       const SizedBox(height: 12),
@@ -213,11 +216,16 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         tt,
       ));
     }
+    final durs = [for (var k = 0; k < e.gradini.length; k++) e.inizi[k + 1] - e.inizi[k]];
+    final uguali = durs.every((d) => (d - durs.first).abs() < 0.5);
+    final durGrad = uguali
+        ? '${durs.first.round()} s ciascuno.'
+        : 'Ogni gradino dura circa 3 minuti, completati a respiri interi: ${durs.reduce((a, b) => a < b ? a : b).round()}–${durs.reduce((a, b) => a > b ? a : b).round()} s, così il ritmo cambia a espirazione finita.';
     w.addAll([
       const SizedBox(height: 8),
       Text(
-        'Protocollo a gradini (Lehrer): 5 ritmi da ${n(kRisoRitmi.first, 1)} a ${n(kRisoRitmi.last, 1)} atti/min, ${kRisoGradinoS.round()} s ciascuno. '
-        'Si analizzano gli ultimi ${(kRisoGradinoS - kRisoScartoS).round()} s di ogni gradino; i primi ${kRisoScartoS.round()} s sono assestamento. '
+        'Protocollo a gradini (Lehrer): ${e.gradini.length} ritmi da ${n(e.gradini.first.atti, 1)} a ${n(e.gradini.last.atti, 1)} atti/min. $durGrad '
+        'Si analizza ogni gradino tranne i primi ${kRisoScartoS.round()} s, di assestamento al nuovo ritmo. '
         'La letteratura non indica un ritmo migliore in assoluto e il risultato di una seduta può cambiare da un giorno all\'altro: è un\'indicazione, non una misura definitiva.',
         style: tt.bodySmall,
       ),
@@ -284,6 +292,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     _ris = null;
     _ultima = null;
     _appenaSalvata = false;
+    _gRis = 0;
     setState(() {
       _err = null;
       _f = _Fase.collega;
@@ -532,7 +541,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
             if (_modo == _Modo.risonanza) ...[
               const SizedBox(height: 12),
               Text(
-                'Quindici minuti, seduto e fermo: cinque gradini da ${kRisoGradinoS.round()} s a ${kRisoRitmi.map((r) => r.toStringAsFixed(1)).join(', ')} atti/min. '
+                'Circa quindici minuti, seduto e fermo: cinque gradini di circa 3 minuti a ${kRisoRitmi.map((r) => r.toStringAsFixed(1)).join(', ')} atti/min. '
+                'Ogni gradino finisce a respiro completo, perciò dura qualche secondo in più o in meno dei 3 minuti. '
                 'Segui il cerchio: il ritmo cambia da solo a ogni gradino. Respira col diaframma, senza forzare.',
                 style: tt.bodySmall,
               ),
@@ -593,12 +603,20 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
               ));
             }
             if (_modoRec == _Modo.risonanza && !attesa) {
-              final g = risoGradinoAl(rec.seconds) ?? (kRisoRitmi.length - 1);
+              // Il gradino passa al successivo solo a respiro completo: lo guida il pacer, che conta i suoi atti.
+              final g = _gRis;
+              final ultimo = g >= kRisoRitmi.length - 1;
               children.addAll([
                 Text('Gradino ${g + 1} di ${kRisoRitmi.length}: ${kRisoRitmi[g].toStringAsFixed(1)} atti/min', style: tt.titleMedium),
                 PacerView(
                   key: ValueKey(g),
                   schema: BioSchema.respiro('', kRisoRitmi[g]),
+                  cicli: ultimo ? null : risoCicli(kRisoRitmi[g]),
+                  onCompletato: ultimo
+                      ? null
+                      : () {
+                          if (mounted) setState(() => _gRis = g + 1);
+                        },
                   sessioneS: rec.seconds.toDouble(),
                   totaleS: _durRec,
                 ),
