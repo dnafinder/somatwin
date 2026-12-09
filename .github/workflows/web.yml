@@ -39,7 +39,11 @@ jobs:
           cp ci/icons/favicon.png web/favicon.png
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
-      - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+      - name: Compila il web con i dati della build
+        run: |
+          flutter build web --release --base-href "/${{ github.event.repository.name }}/" \
+            --dart-define=BUILD_SHA=${{ github.sha }} \
+            --dart-define=BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web

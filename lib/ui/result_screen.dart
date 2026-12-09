@@ -17,6 +17,7 @@ import 'confirm.dart';
 import 'ecg_tab.dart';
 import 'glicemia_tab.dart';
 import 'hrv_tab.dart';
+import 'info_tab.dart';
 import 'input_screen.dart';
 import 'range_bar.dart';
 import 'theme.dart';
@@ -196,7 +197,7 @@ class _ResultScreenState extends State<ResultScreen> {
   Widget build(BuildContext context) {
     final hasPrev = _prevReport != null;
     return DefaultTabController(
-      length: hasPrev ? 8 : 7,
+      length: hasPrev ? 9 : 8,
       child: Scaffold(
         appBar: AppBar(
           toolbarHeight: kToolbarHeight * kLabelScale,
@@ -222,6 +223,7 @@ class _ResultScreenState extends State<ResultScreen> {
             Tab(height: 46 * kLabelScale, text: 'HRV'),
             Tab(height: 46 * kLabelScale, text: 'ECG'),
             Tab(height: 46 * kLabelScale, text: 'Biofeedback'),
+            Tab(height: 46 * kLabelScale, text: 'Info'),
           ]),
         ),
         body: TabBarView(children: [
@@ -233,6 +235,7 @@ class _ResultScreenState extends State<ResultScreen> {
           HrvTab(subject: widget.subject, refresh: _hrvRefresh),
           EcgTab(subject: widget.subject, onHrvAggiunto: () => _hrvRefresh.value++, onSalvato: () => _ecgRefresh.value++),
           BioTab(subject: widget.subject, refresh: _ecgRefresh),
+          const InfoTab(),
         ]),
       ),
     );
