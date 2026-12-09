@@ -585,21 +585,33 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
           if (rec != null) {
             final sat = rec.saturatedShare((kEcgFs * 2).round());
             final attesa = rec.inAttesa;
-            if (_modoRec == _Modo.fasico) children.add(PacerView(schema: kBioPredefiniti.first));
+            if (_modoRec == _Modo.fasico) {
+              children.add(PacerView(
+                schema: kBioPredefiniti.first,
+                sessioneS: attesa ? null : rec.seconds.toDouble(),
+                totaleS: attesa ? null : _durRec,
+              ));
+            }
             if (_modoRec == _Modo.risonanza && !attesa) {
               final g = risoGradinoAl(rec.seconds) ?? (kRisoRitmi.length - 1);
               children.addAll([
                 Text('Gradino ${g + 1} di ${kRisoRitmi.length}: ${kRisoRitmi[g].toStringAsFixed(1)} atti/min', style: tt.titleMedium),
-                PacerView(key: ValueKey(g), schema: BioSchema.respiro('', kRisoRitmi[g])),
+                PacerView(
+                  key: ValueKey(g),
+                  schema: BioSchema.respiro('', kRisoRitmi[g]),
+                  sessioneS: rec.seconds.toDouble(),
+                  totaleS: _durRec,
+                ),
               ]);
             }
             children.addAll([
-              Text(
-                attesa
-                    ? 'Aspetto il segnale pulito: ${rec.secondiPuliti.floor()} s su $kEcgStabileS s'
-                    : '${math.min(rec.seconds.floor(), _durRec)} s su $_durRec s',
-                style: tt.titleMedium,
-              ),
+              if (attesa || _modoRec == _Modo.tonico)
+                Text(
+                  attesa
+                      ? 'Aspetto il segnale pulito: ${rec.secondiPuliti.floor()} s su $kEcgStabileS s'
+                      : '${math.min(rec.seconds.floor(), _durRec)} s su $_durRec s',
+                  style: tt.titleMedium,
+                ),
               const SizedBox(height: 8),
               LinearProgressIndicator(
                 value: attesa

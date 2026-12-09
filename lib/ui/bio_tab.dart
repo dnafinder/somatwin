@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -572,15 +571,11 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
         final rec = _rec;
         if (rec != null && s != null) {
           final attesa = rec.inAttesa;
-          if (!attesa) c.add(PacerView(schema: s));
+          if (!attesa) c.add(PacerView(schema: s, sessioneS: rec.seconds.toDouble(), totaleS: _durS));
           c.addAll([
             Text(s.nome, style: tt.titleMedium),
-            Text(
-              attesa
-                  ? 'Aspetto il segnale pulito: ${rec.secondiPuliti.floor()} s su $kEcgStabileS s'
-                  : '${math.min(rec.seconds.floor(), _durS)} s su $_durS s',
-              style: tt.bodyMedium,
-            ),
+            if (attesa)
+              Text('Aspetto il segnale pulito: ${rec.secondiPuliti.floor()} s su $kEcgStabileS s', style: tt.bodyMedium),
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: attesa
@@ -594,9 +589,8 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
       case _Fase.corsa:
         if (s != null) {
           c.addAll([
-            PacerView(schema: s),
+            PacerView(schema: s, sessioneS: _trascorsi.toDouble(), totaleS: _durS),
             Text(s.nome, style: tt.titleMedium),
-            Text('${_trascorsi ~/ 60}:${(_trascorsi % 60).toString().padLeft(2, '0')} su ${_durS ~/ 60}:00', style: tt.bodyMedium),
             const SizedBox(height: 8),
             LinearProgressIndicator(value: (_trascorsi / _durS).clamp(0.0, 1.0).toDouble()),
             const SizedBox(height: 12),

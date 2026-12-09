@@ -27,7 +27,11 @@ String testoPerFase(BioFase f) => switch (f) {
 /// Vibrazione a ogni cambio di fase. Per cambiare schema in corso, dare una chiave diversa.
 class PacerView extends StatefulWidget {
   final BioSchema schema;
-  const PacerView({super.key, required this.schema});
+
+  /// Tempo di sessione trascorso e totale, in secondi: se dati, compaiono sotto il cerchio come "m:ss / m:ss".
+  final double? sessioneS;
+  final int? totaleS;
+  const PacerView({super.key, required this.schema, this.sessioneS, this.totaleS});
 
   @override
   State<PacerView> createState() => _PacerViewState();
@@ -64,10 +68,17 @@ class _PacerViewState extends State<PacerView> with SingleTickerProviderStateMix
     super.dispose();
   }
 
+  static String _mmss(num sec) {
+    final n = sec.floor() < 0 ? 0 : sec.floor();
+    return '${n ~/ 60}:${(n % 60).toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.schema;
-    return SizedBox(
+    final tot = widget.totaleS;
+    final ses = widget.sessioneS;
+    final cerchio = SizedBox(
       height: 220,
       width: double.infinity,
       child: AnimatedBuilder(
@@ -89,6 +100,15 @@ class _PacerViewState extends State<PacerView> with SingleTickerProviderStateMix
           },
       ),
     );
+    if (tot == null || ses == null) return cerchio;
+    final done = ses > tot ? tot.toDouble() : ses;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      cerchio,
+      Text('${_mmss(done)} / ${_mmss(tot)}',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()])),
+      const SizedBox(height: 4),
+    ]);
   }
 }
 
