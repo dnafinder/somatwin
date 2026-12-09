@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../core/hrv.dart';
 import '../core/hrv_compare.dart';
 import '../core/hrv_history.dart';
-import '../core/hrv_frag.dart';
 import '../core/hrv_import.dart';
 import '../core/hrv_score.dart';
 import '../core/models.dart';
@@ -898,20 +897,6 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     // 4 - dinamica non lineare (Voss, solo tonico)
     if (tonic) children.add(_vossCard(tt));
 
-    // 4b - frammentazione della frequenza cardiaca (solo tonico)
-    if (tonic) {
-      final fr = hrvFragmentation(r.rr, r.bad);
-      if (fr != null) {
-        children.add(_card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Frammentazione della frequenza cardiaca', style: tt.titleSmall),
-          const SizedBox(height: 8),
-          _tiles([
-            _tile('PIP', '${hrvFx(fr.pip, 1)} %', 'IC 95 % ${hrvFx(fr.pipLo, 1)}-${hrvFx(fr.pipHi, 1)}\n${fr.inflessioni} su ${fr.punti} punti', tt),
-            _tile('PSS', '${hrvFx(fr.pss, 1)} %', 'incrementi in segmenti corti\n${fr.segmenti} segmenti', tt),
-          ]),
-        ])));
-      }
-    }
 
     // 5 - respirazione (solo fasico)
     if (!tonic) {

@@ -174,17 +174,6 @@ class NoteTab extends StatelessWidget {
           'La finestra è di 10 secondi e il nostro RMSSD è su 5 minuti: il confronto è indicativo. La posizione del soggetto non è indicata nel lavoro.',
     ),
     (
-      'Frammentazione della frequenza cardiaca',
-      'Solo nel tonico, da 200 battiti. Metodo di Costa, Davis e Goldberger (Front Physiol 2017;8:255, doi 10.3389/fphys.2017.00255). '
-          'PIP è la percentuale di punti in cui la frequenza cambia direzione (prodotto di due incrementi successivi minore o uguale a zero). '
-          'PSS è la percentuale di incrementi che stanno in tratti di salita o discesa lunghi meno di 3 incrementi. '
-          'Attorno a un battito corretto si escludono i punti fino ai punti di inflessione vicini. '
-          'Una serie casuale senza memoria dà PIP vicino a 67 %. '
-          'L\'intervallo di PIP assume punti indipendenti: è ottimistico. '
-          'Non ci sono riferimenti su registrazioni di 5 minuti: lo studio originale usa Holter di 24 ore e un campione con età mediana di 40 anni, quindi il numero è descrittivo. '
-          'Non è implementata la PAS, perché la sua definizione operativa non è univoca nelle fonti lette, e non si mostra la IALS, quasi uguale all\'inverso del PIP.',
-    ),
-    (
       'Confronto tonico e fasico',
       'Letture fatte a ore, posture o condizioni diverse non sono confrontabili del tutto: RMSSD e FC variano con ora, postura, pasto e movimento. '
           'La variazione è (fasico − tonico) / tonico.',
