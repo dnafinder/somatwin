@@ -1,10 +1,7 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../build_info.dart';
-
-const String _repo = 'https://github.com/dnafinder/somatwin';
 
 /// Scheda con i dati dell'app: compilazione, autore, avvertenze.
 class InfoTab extends StatelessWidget {
@@ -61,22 +58,18 @@ class InfoTab extends StatelessWidget {
         style: tt.bodyMedium,
       ),
       const SizedBox(height: 16),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        OutlinedButton.icon(
-          onPressed: () => launchUrl(Uri.parse(_repo), mode: LaunchMode.externalApplication),
-          icon: const Icon(Icons.code),
-          label: const Text('Codice sorgente'),
-        ),
-        OutlinedButton.icon(
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
           onPressed: () => showLicensePage(
             context: context,
             applicationName: 'Somatwin',
             applicationLegalese: 'Giuseppe Cardillo, MEDyLAB srl',
           ),
           icon: const Icon(Icons.description_outlined),
-          label: const Text('Licenze open source'),
+          label: const Text('Licenze dei componenti'),
         ),
-      ]),
+      ),
     ]);
   }
 }
