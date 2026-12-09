@@ -222,7 +222,10 @@ class EcgSalvato {
 
   /// Nome dello schema di biofeedback, se la registrazione e' di una sessione di biofeedback.
   final String? bio;
-  const EcgSalvato(this.quando, this.ris, {this.fasico = false, this.riso, this.bio});
+
+  /// true: registrazione lunga (circa 20 minuti, respiro libero) per la frammentazione.
+  final bool fram;
+  const EcgSalvato(this.quando, this.ris, {this.fasico = false, this.riso, this.bio, this.fram = false});
 
   Map<String, dynamic> toJson() => {
         'quando': quando.toIso8601String(),
@@ -230,6 +233,7 @@ class EcgSalvato {
         'fasico': fasico,
         if (riso != null) 'riso': riso!.toJson(),
         if (bio != null) 'bio': bio,
+        if (fram) 'fram': true,
       };
 
   factory EcgSalvato.fromJson(Map<String, dynamic> j) => EcgSalvato(
@@ -238,6 +242,7 @@ class EcgSalvato {
         fasico: (j['fasico'] as bool?) ?? false,
         riso: j['riso'] == null ? null : RisoEsito.fromJson(j['riso'] as Map<String, dynamic>),
         bio: j['bio'] as String?,
+        fram: (j['fram'] as bool?) ?? false,
       );
 }
 

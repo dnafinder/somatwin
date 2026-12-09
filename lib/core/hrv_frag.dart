@@ -30,6 +30,9 @@ class HrvFrag {
 
 const int kFragMinBeats = 200;
 
+/// Durata della registrazione ECG per la frammentazione, in secondi.
+const int kFragSecondi = 1200;
+
 HrvFrag? hrvFragmentation(List<double> nn, List<bool> bad) {
   final n = nn.length;
   if (n < kFragMinBeats || bad.length != n) return null;

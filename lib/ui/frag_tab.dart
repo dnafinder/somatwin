@@ -1,11 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../core/hrv.dart';
 import '../core/hrv_frag.dart';
-import '../core/hrv_import.dart';
 import 'theme.dart';
 
 const Color _cCorti = Color(0xFFE8863A);
@@ -13,104 +11,41 @@ const Color _cLunghi = Color(0xFF5AB0FF);
 const Color _cLinea = Color(0xFFD65DB1);
 const Color _cGrid = Color(0x339FB3C8);
 
-String _due(int n) => n.toString().padLeft(2, '0');
-String _data(DateTime? d) => d == null ? 'ora non nota' : '${_due(d.day)}/${_due(d.month)}/${d.year} ${_due(d.hour)}:${_due(d.minute)}';
-String _durata(double s) => '${s.floor() ~/ 60} min ${_due(s.round() % 60)} s';
-
-/// Frammentazione della frequenza cardiaca: lettura a parte, di circa 20 minuti, da file RR.
-class FragTab extends StatefulWidget {
-  const FragTab({super.key});
+/// Esito della frammentazione per una registrazione ECG lunga (circa 20 minuti, respiro libero).
+class FragView extends StatefulWidget {
+  /// Intervalli RR in millisecondi, come ricavati dall'ECG.
+  final List<double> rr;
+  const FragView({super.key, required this.rr});
 
   @override
-  State<FragTab> createState() => _FragTabState();
+  State<FragView> createState() => _FragViewState();
 }
 
-class _FragTabState extends State<FragTab> with AutomaticKeepAliveClientMixin {
-  HrvReading? _rd;
+class _FragViewState extends State<FragView> {
   HrvResult? _a;
   HrvFrag? _fr;
   List<(double, double)> _serie = const []; // (minuto, PIP %) su finestre mobili
-  bool _busy = false;
 
   static const int _finestra = 300;
   static const int _passo = 60;
 
   @override
-  bool get wantKeepAlive => true;
-
-  void _say(String m) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void initState() {
+    super.initState();
+    _calcola();
   }
 
-  Future<HrvReading?> _scegli(List<HrvReading> all) {
-    var sel = 0;
-    for (var i = 0; i < all.length; i++) {
-      if (all[i].durataS > all[sel].durataS) sel = i;
-    }
-    return showDialog<HrvReading>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
-        return AlertDialog(
-          title: const Text('Quale lettura usare?'),
-          content: DropdownButton<int>(
-            isExpanded: true,
-            value: sel,
-            items: [
-              for (var i = all.length - 1; i >= 0 && i >= all.length - 40; i--)
-                DropdownMenuItem<int>(
-                  value: i,
-                  child: Text('${_data(all[i].start)} · ${all[i].beats} battiti · ${_durata(all[i].durataS)}', overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: (v) => setD(() => sel = v ?? sel),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Annulla')),
-            TextButton(onPressed: () => Navigator.of(ctx).pop(all[sel]), child: const Text('Usa')),
-          ],
-        );
-      }),
-    );
+  @override
+  void didUpdateWidget(covariant FragView old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.rr, widget.rr)) _calcola();
   }
 
-  Future<void> _import() async {
-    final f = await FilePicker.pickFile();
-    if (f == null) return;
-    setState(() => _busy = true);
-    try {
-      final all = hrvReadExport(await f.readAsBytes(), fileName: f.name);
-      HrvReading? rd;
-      if (all.length == 1) {
-        rd = all.first;
-      } else {
-        if (!mounted) return;
-        rd = await _scegli(all);
-      }
-      if (rd == null) return;
-      final a = analyzeHrv(rd.rr);
-      if (a == null) {
-        if (mounted) _say('Lettura troppo breve.');
-        return;
-      }
-      final fr = hrvFragmentation(a.rr, a.bad);
-      if (fr == null) {
-        if (mounted) _say('Servono almeno $kFragMinBeats battiti validi.');
-        return;
-      }
-      if (!mounted) return;
-      setState(() {
-        _rd = rd;
-        _a = a;
-        _fr = fr;
-        _serie = _finestre(a);
-      });
-    } on HrvImportException catch (e) {
-      if (mounted) _say(e.message);
-    } catch (e) {
-      if (mounted) _say('Importazione non riuscita: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  void _calcola() {
+    final a = analyzeHrv(widget.rr);
+    _a = a;
+    _fr = a == null ? null : hrvFragmentation(a.rr, a.bad);
+    _serie = (a == null || _fr == null) ? const [] : _finestre(a);
   }
 
   List<(double, double)> _finestre(HrvResult a) {
@@ -152,85 +87,51 @@ class _FragTabState extends State<FragTab> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  Widget _vuoto(TextTheme tt) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text(
-            'Importa una lettura di intervalli RR (uno zip, oppure un singolo file .txt con un intervallo in millisecondi per riga). '
-            'È un test a parte: una registrazione di circa 20 minuti da seduto, che dà più di mille battiti.\n\n'
-            'Il file viene letto sul dispositivo e non esce.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _busy ? null : _import,
-            icon: const Icon(Icons.upload_file),
-            label: const Text('Importa file'),
-          ),
-        ]),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     final tt = Theme.of(context).textTheme;
-    final rd = _rd, a = _a, fr = _fr;
-    if (rd == null || a == null || fr == null) return _vuoto(tt);
+    final cs = Theme.of(context).colorScheme;
+    final a = _a, fr = _fr;
+    if (a == null || fr == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Text('Frammentazione non calcolabile: servono almeno $kFragMinBeats battiti validi.', style: tt.bodyMedium),
+      );
+    }
     final nBad = a.bad.where((b) => b).length;
     final incrementi = fr.incrementi == 0 ? 1 : fr.incrementi;
     final pct = [
       for (var k = 0; k < 8; k++) 100.0 * fr.istogramma[k] * (k + 1) / incrementi,
     ];
-    final cs = Theme.of(context).colorScheme;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(12, 12, 12, 32 + MediaQuery.of(context).viewPadding.bottom),
-      children: [
-        Text('Frammentazione della frequenza cardiaca', style: tt.titleMedium),
-        const SizedBox(height: 4),
-        Text('${_data(rd.start)} · ${_durata(rd.durataS)} · ${rd.beats} battiti · $nBad corretti', style: tt.bodySmall),
-        const SizedBox(height: 10),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                _tile('PIP', '${fr.pip.toStringAsFixed(1)} %', 'IC 95 % ${fr.pipLo.toStringAsFixed(1)}-${fr.pipHi.toStringAsFixed(1)}\n${fr.inflessioni} su ${fr.punti} punti', tt),
-                _tile('PSS', '${fr.pss.toStringAsFixed(1)} %', 'incrementi in tratti corti\n${fr.segmenti} tratti', tt),
-              ]),
-              _chart(
-                'Lunghezza dei tratti',
-                'Quota degli incrementi per lunghezza del tratto di salita o discesa continua. In arancio i tratti corti (meno di 3).',
-                190 * kLabelScale,
-                _SegPainter(pct, _cCorti, _cLunghi, cs.onSurface, _cGrid),
-                tt,
-              ),
-              if (_serie.length >= 2)
-                _chart(
-                  'PIP nel tempo',
-                  'Finestre mobili di $_finestra battiti. In grigio il valore dell\'intera lettura.',
-                  170 * kLabelScale,
-                  _PipPainter(_serie, fr.pip, _cLinea, cs.onSurface, _cGrid),
-                  tt,
-                ),
-            ]),
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Frammentazione della frequenza cardiaca', style: tt.titleMedium),
+          const SizedBox(height: 2),
+          Text('${a.rr.length} battiti · $nBad corretti', style: tt.bodySmall),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _tile('PIP', '${fr.pip.toStringAsFixed(1)} %', 'IC 95 % ${fr.pipLo.toStringAsFixed(1)}-${fr.pipHi.toStringAsFixed(1)}\n${fr.inflessioni} su ${fr.punti} punti', tt),
+            _tile('PSS', '${fr.pss.toStringAsFixed(1)} %', 'incrementi in tratti corti\n${fr.segmenti} tratti', tt),
+          ]),
+          _chart(
+            'Lunghezza dei tratti',
+            'Quota degli incrementi per lunghezza del tratto di salita o discesa continua. In arancio i tratti corti (meno di 3).',
+            190 * kLabelScale,
+            _SegPainter(pct, _cCorti, _cLunghi, cs.onSurface, _cGrid),
+            tt,
           ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Misure descrittive della variabilità del battito. Non sono una diagnosi e non valutano malattie cardiache.',
-          style: tt.bodySmall,
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _import,
-          icon: const Icon(Icons.upload_file),
-          label: const Text('Importa un\'altra lettura'),
-        ),
-      ],
+          if (_serie.length >= 2)
+            _chart(
+              'PIP nel tempo',
+              'Finestre mobili di $_finestra battiti. La linea sottile è il valore dell\'intera registrazione.',
+              170 * kLabelScale,
+              _PipPainter(_serie, fr.pip, _cLinea, cs.onSurface, _cGrid),
+              tt,
+            ),
+        ]),
+      ),
     );
   }
 }

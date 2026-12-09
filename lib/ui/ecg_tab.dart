@@ -8,6 +8,7 @@ import '../core/ecg_rec.dart';
 import '../core/ecg_ref.dart';
 import '../core/hrv.dart';
 import '../core/hrv_history.dart';
+import '../core/hrv_frag.dart';
 import '../core/hrv_import.dart';
 import '../core/models.dart';
 import '../core/pacer.dart';
@@ -16,13 +17,14 @@ import '../ecg_source.dart';
 import '../storage.dart';
 import '../core/biofeedback.dart';
 import 'confirm.dart';
+import 'frag_tab.dart';
 import 'pacer_view.dart';
 import 'taco.dart';
 import 'viridis.dart';
 
 enum _Fase { riposo, cerca, collega, registra, fine }
 
-enum _Modo { tonico, fasico, risonanza }
+enum _Modo { tonico, fasico, risonanza, frammentazione }
 
 /// Registra l'ECG dalla fascia Polar H10 (tonico a respiro libero, fasico con pacer, ricerca della risonanza) e ne mostra l'analisi.
 class EcgTab extends StatefulWidget {
@@ -151,7 +153,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   static String _ora(DateTime d) =>
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-  Widget _bottoneHrv(EcgSalvato e) => e.riso != null
+  Widget _bottoneHrv(EcgSalvato e) => (e.riso != null || e.fram)
       ? const SizedBox.shrink()
       : e.bio != null
           ? const SizedBox.shrink()
@@ -161,7 +163,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
           label: Text(e.fasico ? 'Usa come HRV fasico' : 'Usa come HRV tonico'),
         );
 
-  static String _tipo(EcgSalvato e) => e.riso != null ? 'risonanza' : (e.bio != null ? 'biofeedback ${e.bio}' : (e.fasico ? 'fasico' : 'tonico'));
+  static String _tipo(EcgSalvato e) => e.fram ? 'frammentazione' : e.riso != null ? 'risonanza' : (e.bio != null ? 'biofeedback ${e.bio}' : (e.fasico ? 'fasico' : 'tonico'));
 
   /// Esito della ricerca della risonanza: candidato, grafico a barre e tabella dei gradini.
   List<Widget> _risoRisultati(RisoEsito e, List<double> rrMs, TextTheme tt, ColorScheme cs) {
@@ -463,6 +465,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       _Modo.tonico => kEcgSecondi,
       _Modo.fasico => _durFas,
       _Modo.risonanza => kRisoTotaleS.round(),
+      _Modo.frammentazione => kFragSecondi,
     };
     _rec = EcgRec(((_durRec + kEcgMargine) * kEcgFs).round(), stabileS: kEcgStabileS);
     _ris = null;
@@ -506,7 +509,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     EcgAnalisi? ris;
     if (rec != null && rec.n > 0) {
       try {
-        ris = ecgAnalizza(rec.uv, fs: kEcgFs, skipS: 0, guidato: _modoRec != _Modo.tonico);
+        ris = ecgAnalizza(rec.uv, fs: kEcgFs, skipS: 0, guidato: _modoRec == _Modo.fasico || _modoRec == _Modo.risonanza);
       } catch (_) {
         ris = null;
       }
@@ -520,7 +523,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       // Ora di inizio della registrazione stabile.
       final inizio = DateTime.now().subtract(Duration(seconds: rec.seconds.round()));
       final riso = _modoRec == _Modo.risonanza ? risoAnalizza(ris.rrMs) : null;
-      final salvato = EcgSalvato(inizio, ris, fasico: _modoRec == _Modo.fasico, riso: riso);
+      final salvato = EcgSalvato(inizio, ris, fasico: _modoRec == _Modo.fasico, riso: riso, fram: _modoRec == _Modo.frammentazione);
       _ultima = salvato;
       _storage.addEcg(widget.subject.id, salvato).then((_) async {
         _appenaSalvata = true;
@@ -632,9 +635,10 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     final vista = _vista;
     if (vista != null) {
       return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 32 + MediaQuery.of(context).viewPadding.bottom), children: [
-        Text('Registrazione ${vista.riso != null ? 'di risonanza' : (vista.bio != null ? 'di biofeedback (${vista.bio})' : (vista.fasico ? 'fasica' : 'tonica'))} del ${_quando(vista.quando)}', style: tt.titleLarge),
+        Text('Registrazione ${vista.fram ? 'per la frammentazione' : vista.riso != null ? 'di risonanza' : (vista.bio != null ? 'di biofeedback (${vista.bio})' : (vista.fasico ? 'fasica' : 'tonica'))} del ${_quando(vista.quando)}', style: tt.titleLarge),
         const SizedBox(height: 12),
         if (vista.riso != null) ..._risoRisultati(vista.riso!, vista.ris.rrMs, tt, cs),
+        if (vista.fram) FragView(rr: vista.ris.rrMs),
         ..._risultati(vista.ris, tt, cs, fasico: vista.fasico),
         const SizedBox(height: 16),
         _bottoneHrv(vista),
@@ -661,6 +665,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         'Registra l\'ECG (130 Hz) e ne ricava battito medio, intervalli, ampiezze, respiro e variabilità. '
         'Tonico: 5 minuti a respiro libero. Fasico: respiro guidato a 6 atti al minuto (5 secondi in, 5 out). '
         'Risonanza: 15 minuti di respiro guidato a cinque ritmi decrescenti, per trovare quello che dà la massima oscillazione del cuore. '
+        'Frammentazione: 20 minuti a respiro libero, per misurare quanto il ritmo è frammentato (PIP e PSS). '
         'Il conteggio parte quando il segnale è pulito da $kEcgStabileS secondi. '
         'La registrazione può diventare la lettura tonica o fasica dell\'HRV. '
         'Fascia umida e ben aderente, seduto, fermo, respiro spontaneo. '
@@ -680,15 +685,23 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       switch (_f) {
         case _Fase.riposo:
           children.addAll([
-            SegmentedButton<_Modo>(
-              segments: const [
-                ButtonSegment(value: _Modo.tonico, label: Text('Tonico 5 min')),
-                ButtonSegment(value: _Modo.fasico, label: Text('Fasico')),
-                ButtonSegment(value: _Modo.risonanza, label: Text('Risonanza')),
-              ],
-              selected: {_modo},
-              onSelectionChanged: (v) => setState(() => _modo = v.first),
-            ),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              for (final (m, t) in [
+                (_Modo.tonico, 'Tonico 5 min'),
+                (_Modo.fasico, 'Fasico'),
+                (_Modo.risonanza, 'Risonanza'),
+                (_Modo.frammentazione, 'Frammentazione'),
+              ])
+                ChoiceChip(label: Text(t), selected: _modo == m, onSelected: (_) => setState(() => _modo = m)),
+            ]),
+            if (_modo == _Modo.frammentazione) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Circa 20 minuti, seduto e fermo, respiro spontaneo: oltre mille battiti. '
+                'È un test a parte e non va nell\'HRV. Misura la frammentazione del ritmo (PIP e PSS).',
+                style: tt.bodySmall,
+              ),
+            ],
             if (_modo == _Modo.fasico) ...[
               const SizedBox(height: 12),
               Text('Durata del fasico: minimo 1 minuto, meglio 2, ideale 5.', style: tt.bodySmall),
@@ -788,7 +801,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
               ]);
             }
             children.addAll([
-              if (attesa || _modoRec == _Modo.tonico)
+              if (attesa || _modoRec == _Modo.tonico || _modoRec == _Modo.frammentazione)
                 Text(
                   attesa
                       ? 'Aspetto il segnale pulito: ${rec.secondiPuliti.floor()} s su $kEcgStabileS s'
@@ -852,6 +865,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
               }
               final ru = _ultima?.riso;
               if (ru != null) children.addAll(_risoRisultati(ru, ris.rrMs, tt, cs));
+              if (_ultima?.fram ?? false) children.add(FragView(rr: ris.rrMs));
               children.addAll(_risultati(ris, tt, cs, fasico: _modoRec == _Modo.fasico));
             }
             children.addAll([
