@@ -7,6 +7,7 @@ import '../core/hrv.dart';
 import '../core/hrv_compare.dart';
 import '../core/hrv_history.dart';
 import '../core/hrv_import.dart';
+import '../core/hrv_score.dart';
 import '../core/models.dart';
 import '../storage.dart';
 import 'poincare_plot.dart';
@@ -705,6 +706,20 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       tiles.add(_tile('FC mediana', '${hrvFx(r.m['FC_mediana']!, 0)} bpm', sub, tt));
     }
     if (ok('RMSSD')) tiles.add(_tile('RMSSD', '${hrvFx(r.m['RMSSD']!, 1)} ms', '', tt));
+    if (tonic && ok('RMSSD')) {
+      final sc = hrvScore(r.m['RMSSD']!, _sex, _age());
+      if (sc != null) {
+        final sotto = sc.grezzo < 0, sopra = sc.grezzo > 100;
+        tiles.add(_tile(
+          'Punteggio HRV',
+          '${sc.punteggio.round()} / 100',
+          '${sotto ? 'RMSSD sotto il 2° percentile\n' : sopra ? 'RMSSD sopra il 98° percentile\n' : ''}'
+              '${sc.sesso == 'M' ? 'uomini' : 'donne'} ${sc.fascia} anni\n'
+              'mediana ${hrvFx(sc.mediana, 1)} ms\n2°-98° percentile ${hrvFx(sc.p2, 1)}-${hrvFx(sc.p98, 1)} ms',
+          tt,
+        ));
+      }
+    }
     if (ok('pNN50_%')) tiles.add(_tile('pNN50', '${hrvFx(r.m['pNN50_%']!, 1)} %', '', tt));
     if (ok('SDNN')) {
       tiles.add(_tile('SDNN', '${hrvFx(r.m['SDNN']!, 1)} ms', '', tt));

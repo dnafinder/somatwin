@@ -164,6 +164,14 @@ class NoteTab extends StatelessWidget {
           'La DFA segue il calcolo dell\'articolo, con tutte le scale intere, anche con meno di 1000 battiti dove la tabella principale la esclude.',
     ),
     (
+      'Punteggio HRV',
+      'Solo nel tonico, con sesso ed età dal profilo. Posiziona l\'RMSSD tra il 2° percentile (0) e il 98° (100) della propria fascia, '
+          'con interpolazione lineare su ln RMSSD: 50 è circa la mediana ma non coincide con essa. Fuori dal 2°-98° il punteggio resta a 0 o a 100 e la tessera lo dice. '
+          'Non è un percentile: la fonte dà solo mediana, 2° e 98°. '
+          'Riferimento: Tegegne et al., Eur J Prev Cardiol 2020;27(19):2191-2194, doi 10.1177/2047487319872567, coorte Lifelines, ECG a riposo di 10 secondi, RMSSD non corretto. '
+          'La finestra è di 10 secondi e il nostro RMSSD è su 5 minuti: il confronto è indicativo. La posizione del soggetto non è indicata nel lavoro.',
+    ),
+    (
       'Confronto tonico e fasico',
       'Letture fatte a ore, posture o condizioni diverse non sono confrontabili del tutto: RMSSD e FC variano con ora, postura, pasto e movimento. '
           'La variazione è (fasico − tonico) / tonico.',
