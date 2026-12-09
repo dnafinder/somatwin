@@ -34,7 +34,8 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
   List<BioSchema> _custom = [];
   List<EcgSalvato> _salvate = [];
   String? _sel; // nome dello schema scelto
-  int _durMin = 5;
+  int _durMin = 20;
+  static const int _durMinMax = 30;
   bool _conEcg = false;
   BioSchema? _sch; // schema in uso
   double _durS = 300; // durata effettiva: atti completi, almeno quella scelta
@@ -514,16 +515,24 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
         c.add(const SizedBox(height: 12));
         c.add(Text('Durata', style: tt.titleSmall));
         c.add(const SizedBox(height: 4));
-        c.add(SegmentedButton<int>(
-          segments: const [
-            ButtonSegment(value: 3, label: Text('3 min')),
-            ButtonSegment(value: 5, label: Text('5 min')),
-            ButtonSegment(value: 10, label: Text('10 min')),
-            ButtonSegment(value: 15, label: Text('15 min')),
-          ],
-          selected: {_durMin},
-          onSelectionChanged: (v) => setState(() => _durMin = v.first),
-        ));
+        c.add(Row(children: [
+          IconButton.filledTonal(
+            onPressed: _durMin > 1 ? () => setState(() => _durMin--) : null,
+            icon: const Icon(Icons.remove),
+            tooltip: 'Un minuto in meno',
+          ),
+          SizedBox(
+            width: 96,
+            child: Text('$_durMin min', textAlign: TextAlign.center, style: tt.titleLarge),
+          ),
+          IconButton.filledTonal(
+            onPressed: _durMin < _durMinMax ? () => setState(() => _durMin++) : null,
+            icon: const Icon(Icons.add),
+            tooltip: 'Un minuto in più',
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text('da 1 a $_durMinMax minuti', style: tt.bodySmall)),
+        ]));
         c.add(Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Text(
