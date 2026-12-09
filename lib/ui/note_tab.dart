@@ -50,17 +50,43 @@ class NoteTab extends StatelessWidget {
     ),
   ];
 
+  static const List<(String, String)> _ecg = [
+    (
+      'Riferimenti',
+      'Le soglie di PR, QRS, QTc e punto J vengono dal consenso internazionale sull\'ECG negli atleti (Drezner, Sharma e altri, Br J Sports Med 2017;51:704). '
+          'Valgono per l\'ECG a 12 derivazioni: qui sono applicate a una derivazione sola, quindi sono un\'indicazione e non un giudizio.',
+    ),
+    (
+      'Onde R, P e T',
+      'Per le ampiezze di queste onde il consenso non dà intervalli di normalità ma soglie che fanno scattare una valutazione, definite su più derivazioni. '
+          'Ipertrofia sinistra: S in V1 più la R maggiore in V5 o V6 oltre 3,5 mV. Ipertrofia destra: R in V1 più la S maggiore in V5 o V6 oltre 10,5 mV. '
+          'Nell\'atleta il solo criterio di voltaggio è un reperto normale. '
+          'Per la P compare P ≥ 2,5 mm in II e aVF (ingrandimento atriale destro). '
+          'Per la T: inversione di almeno 1 mm in due o più derivazioni contigue, escluse aVR, III e V1. '
+          'La fascia registra una sola derivazione: queste soglie non si applicano e per R, P e T non è indicato nessun riferimento.',
+    ),
+  ];
+
+  Widget _sezione(TextTheme tt, String titolo, List<(String, String)> voci) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(titolo, style: tt.titleLarge),
+          for (final (t, testo) in voci) ...[
+            const SizedBox(height: 16),
+            Text(t, style: tt.titleSmall),
+            const SizedBox(height: 4),
+            Text(testo, style: tt.bodyMedium),
+          ],
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('Test di risonanza', style: tt.titleLarge),
-      for (final (titolo, testo) in _risonanza) ...[
-        const SizedBox(height: 16),
-        Text(titolo, style: tt.titleSmall),
-        const SizedBox(height: 4),
-        Text(testo, style: tt.bodyMedium),
-      ],
+      _sezione(tt, 'ECG', _ecg),
+      const SizedBox(height: 24),
+      _sezione(tt, 'Test di risonanza', _risonanza),
     ]);
   }
 }
