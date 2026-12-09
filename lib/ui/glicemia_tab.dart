@@ -165,7 +165,6 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
           )
         else ...[
           _flagsCard(a, tt),
-          _commentCard(a, tt),
           _rangeCard(a, tt),
           _chartCard('Andamento del periodo', 'Fascia verde: 70-180 mg/dL', 190, _TracePainter(a), tt),
           if (a.spikes.length >= 5)
@@ -182,8 +181,9 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
                 210,
                 _AgpPainter(a),
                 tt),
-          _chartCard('Distribuzione delle letture', 'Istogramma a passi di 2 mg/dL; fascia verde 70-180, linea bianca la mediana',
-              150, _HistPainter(a), tt),
+          _chartCard('Livelli di glicemia',
+              'Nuvola: densità delle letture. Riquadro: 25°-75° percentile con baffi 5°-95°; bianco la mediana, arancio la media. Pioggia: letture singole.',
+              140 * kLabelScale, _RainPainter(a), tt),
           if (a.calDays.isNotEmpty) ...[
             _chartCard('Media e SD per giorno', 'Solo giorni con almeno 70% di copertura; fascia verde 70-180', 170,
                 _DayMeanPainter(a), tt),
@@ -284,25 +284,13 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
     ]));
   }
 
-  Widget _commentCard(CgmAnalysis a, TextTheme tt) {
-    final lines = cgmComments(a);
-    if (lines.isEmpty) return const SizedBox.shrink();
-    return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Lettura del periodo', style: tt.titleSmall),
-      const SizedBox(height: 6),
-      for (final l in lines) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(l)),
-    ]));
-  }
-
   Widget _flagsCard(CgmAnalysis a, TextTheme tt) {
     if (!a.valid) return const SizedBox.shrink();
     if (a.flags.isEmpty) {
       return _card(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(Icons.check_circle_outline, color: sevColor(Severity.ok)),
         const SizedBox(width: 10),
-        const Expanded(
-          child: Text('Nessuna misura supera le soglie di segnalazione. È una descrizione, non una valutazione clinica.'),
-        ),
+        const Expanded(child: Text('Nessuna misura supera le soglie di segnalazione.')),
       ]));
     }
     return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -377,24 +365,21 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
       if (x != null) lun.add((label, x.abs()));
     }
 
-    len('SD', v['SD']);
+    len('Deviazione standard (SD)', v['SD']);
     len('Intervallo interquartile (IQR)', v['IQR']);
-    len('MAGE in salita', v['MAGE+']);
-    len('MAGE in discesa', v['MAGE-']);
-    len('MAGE', v['MAGE']);
-    len('MODD', v['MODD_paper']);
-    len('CONGA 1 h', v['CONGA1_paper']);
-    len('CONGA 2 h', v['CONGA2_paper']);
-    len('CONGA 4 h', v['CONGA4_paper']);
+    len('Escursioni in salita (MAGE+)', v['MAGE+']);
+    len('Escursioni in discesa (MAGE−)', v['MAGE-']);
+    len('Escursioni glicemiche, media (MAGE)', v['MAGE']);
+    len('Differenze giornaliere (MODD)', v['MODD_paper']);
+    len('Azione glicemica netta, 1 h (CONGA1)', v['CONGA1_paper']);
+    len('Azione glicemica netta, 2 h (CONGA2)', v['CONGA2_paper']);
+    len('Azione glicemica netta, 4 h (CONGA4)', v['CONGA4_paper']);
     len('Asse maggiore di Poincaré (a)', v['Poincare_a']);
     len('Asse minore di Poincaré (b)', v['Poincare_b']);
-    len('SD1 a 60 min', v['Ell60_SD1']);
-    len('SD2 a 60 min', v['Ell60_SD2']);
-    if (v['Max'] != null && v['Min'] != null) len('Massimo meno minimo', v['Max']! - v['Min']!);
+    len('Dev. standard trasversale (SD1), 60 min', v['Ell60_SD1']);
+    len('Dev. standard longitudinale (SD2), 60 min', v['Ell60_SD2']);
+    if (v['Max'] != null && v['Min'] != null) len('Range (massimo meno minimo)', v['Max']! - v['Min']!);
     final livelli = <Widget>[
-      if (['Min', 'Max', 'P5', 'P25', 'P75', 'P95', 'Mediana', 'Media'].every(v.containsKey))
-        _chartCard('Livelli di glicemia', 'Sottile: minimo-massimo. Barra chiara: 5°-95° percentile. Riquadro: 25°-75°. Bianco: mediana. Arancio: media.',
-            100 * kLabelScale, _LevelPainter(a), tt),
       if (lun.length >= 2)
         _chartCard('Ampiezze in mg/dL', 'Tutte le misure espresse in mg/dL sulla stessa scala.', 24 + lun.length * 30 * kLabelScale + 20 * kLabelScale,
             _LenPainter(lun), tt),
@@ -458,50 +443,50 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
         _R('75° percentile', 'P75', 'mg/dL', 0),
         _R('95° percentile', 'P95', 'mg/dL', 0),
         _R('Intervallo interquartile (IQR)', 'IQR', 'mg/dL', 0),
-        _R('GMI', 'GMI_%', '%', 2),
+        _R('Indicatore di gestione del glucosio (GMI)', 'GMI_%', '%', 2),
       ]),
       section('Tempo e aree', const [
         _R('Tra 70 e 139 mg/dL (solo per il confronto)', 'TIR_70-140_%', '% del tempo', 1, ref: '${_shah}96 (93-98), mediana (IQR)'),
-        _R('Sotto 70 mg/dL (totale)', 'TBR_<70_%', '% del tempo', 1, ref: '${_shah}1,1 (0,3-2,9), mediana (IQR)'),
-        _R('Sopra 180 mg/dL (totale)', 'TAR_>180_%', '% del tempo', 1),
-        _R('AUC', 'AUC_mgh/dl', 'mg·h/dL', 0),
-        _R('AUC sopra 100 mg/dL', 'AUC100_mgh/dl', 'mg·h/dL', 1),
-        _R('AUC giornaliera media, veglia (06-24)', 'AUC_veglia_mgh/dl', 'mg·h/dL', 0),
-        _R('AUC giornaliera media, sonno (00-06)', 'AUC_sonno_mgh/dl', 'mg·h/dL', 0),
+        _R('Tempo sotto 70 mg/dL (TBR, totale)', 'TBR_<70_%', '% del tempo', 1, ref: '${_shah}1,1 (0,3-2,9), mediana (IQR)'),
+        _R('Tempo sopra 180 mg/dL (TAR, totale)', 'TAR_>180_%', '% del tempo', 1),
+        _R('Area sotto la curva (AUC)', 'AUC_mgh/dl', 'mg·h/dL', 0),
+        _R('Area sotto la curva sopra 100 mg/dL (AUC100)', 'AUC100_mgh/dl', 'mg·h/dL', 1),
+        _R('Area sotto la curva giornaliera media, veglia (06-24)', 'AUC_veglia_mgh/dl', 'mg·h/dL', 0),
+        _R('Area sotto la curva giornaliera media, sonno (00-06)', 'AUC_sonno_mgh/dl', 'mg·h/dL', 0),
       ]),
       section('Variabilità', const [
         _R('Deviazione standard (SD)', 'SD', 'mg/dL', 1, ref: '${_shah}17 ± 3 (media ± SD)'),
         _R('Coefficiente di variazione (CV)', 'CV_%', '%', 1, ref: '${_shah}17 ± 3 (media ± SD)'),
-        _R('MAG', 'MAG', 'mg/dL/h', 1),
-        _R('GVP', 'GVP_%', '%', 1),
-        _R('MAGE in salita', 'MAGE+', 'mg/dL', 1),
-        _R('MAGE in discesa', 'MAGE-', 'mg/dL', 1),
-        _R('MAGE', 'MAGE', 'mg/dL', 1, ref: '${_hill}0-50,4'),
-        _R('Lability Index (k = 60 min)', 'LI_rGV_k60', '(mg/dL)²/h', 1, ref: '${_hill}0-1523'),
-        _R('MODD', 'MODD_paper', 'mg/dL', 1),
-        _R('CONGA 1 h', 'CONGA1_paper', 'mg/dL', 1),
-        _R('CONGA 2 h', 'CONGA2_paper', 'mg/dL', 1),
-        _R('CONGA 4 h', 'CONGA4_paper', 'mg/dL', 1),
-        _R('J-index', 'J-index', '', 1, ref: '${_hill}4,7-23,6'),
+        _R('Media delle variazioni assolute di glicemia (MAG)', 'MAG', 'mg/dL/h', 1),
+        _R('Percentuale di variabilità glicemica (GVP)', 'GVP_%', '%', 1),
+        _R('Ampiezza media delle escursioni in salita (MAGE+)', 'MAGE+', 'mg/dL', 1),
+        _R('Ampiezza media delle escursioni in discesa (MAGE−)', 'MAGE-', 'mg/dL', 1),
+        _R('Ampiezza media delle escursioni glicemiche (MAGE)', 'MAGE', 'mg/dL', 1, ref: '${_hill}0-50,4'),
+        _R('Indice di labilità (LI, k = 60 min)', 'LI_rGV_k60', '(mg/dL)²/h', 1, ref: '${_hill}0-1523'),
+        _R('Media delle differenze giornaliere (MODD)', 'MODD_paper', 'mg/dL', 1),
+        _R('Azione glicemica netta complessiva continua a 1 h (CONGA1)', 'CONGA1_paper', 'mg/dL', 1),
+        _R('Azione glicemica netta complessiva continua a 2 h (CONGA2)', 'CONGA2_paper', 'mg/dL', 1),
+        _R('Azione glicemica netta complessiva continua a 4 h (CONGA4)', 'CONGA4_paper', 'mg/dL', 1),
+        _R('Indice J (J-index)', 'J-index', '', 1, ref: '${_hill}4,7-23,6'),
       ]),
       section('Indici di rischio', [
-        const _R('LBGI', 'LBGI_rGV', '', 2, ref: '${_hill}0-6,9'),
-        const _R('HBGI', 'HBGI_rGV', '', 2, ref: '${_hill}0-7,7'),
-        const _R('ADRR', 'ADRR_rGV', '', 1, ref: '${_hill}0-8,7'),
+        const _R('Indice di glicemia bassa (LBGI)', 'LBGI_rGV', '', 2, ref: '${_hill}0-6,9'),
+        const _R('Indice di glicemia alta (HBGI)', 'HBGI_rGV', '', 2, ref: '${_hill}0-7,7'),
+        const _R('Intervallo di rischio giornaliero medio (ADRR)', 'ADRR_rGV', '', 1, ref: '${_hill}0-8,7'),
         const _R('   di cui rischio basso (LR)', 'LR_rGV', '', 1),
         const _R('   di cui rischio alto (HR)', 'HR_rGV', '', 1),
-        const _R('GRADE (mediana)', 'GRADE_rGV', '', 2, ref: '${_hill}0-4,7'),
+        const _R('Equazione di valutazione del rischio glicemico nel diabete (GRADE, mediana)', 'GRADE_rGV', '', 2, ref: '${_hill}0-4,7'),
         const _R('   quota da glicemie basse (< 3,9 mmol/L)', 'GRADE_rGV_basso_%', '%', 0),
         const _R('   quota da glicemie in target (3,9-7,8 mmol/L)', 'GRADE_rGV_target_%', '%', 0),
         const _R('   quota da glicemie alte (> 7,8 mmol/L)', 'GRADE_rGV_alto_%', '%', 0),
-        const _R('M-value (indice 120 mg/dL)', 'M-value_rGV', '', 1, ref: '${_hill}0-12,5'),
-        _R(gri == null ? 'GRI' : 'GRI (zona ${cgmGriZone(gri)})', 'GRI', '', 1),
+        const _R('Valore M (M-value, indice 120 mg/dL)', 'M-value_rGV', '', 1, ref: '${_hill}0-12,5'),
+        _R(gri == null ? 'Indice di rischio glicemico (GRI)' : 'Indice di rischio glicemico (GRI, zona ${cgmGriZone(gri)})', 'GRI', '', 1),
         const _R('   componente ipoglicemica', 'GRI_ipo', '', 1),
         const _R('   componente iperglicemica', 'GRI_iper', '', 1),
-        const _R('COGI', 'COGI', '', 1),
-        const _R('   punteggio TIR', 'COGI_TIR', '', 1),
-        const _R('   punteggio TBR', 'COGI_TBR', '', 1),
-        const _R('   punteggio variabilità', 'COGI_GV', '', 1),
+        const _R('Indice composito di monitoraggio continuo del glucosio (COGI)', 'COGI', '', 1),
+        const _R('   punteggio del tempo in target (TIR)', 'COGI_TIR', '', 1),
+        const _R('   punteggio del tempo sotto il target (TBR)', 'COGI_TBR', '', 1),
+        const _R('   punteggio della variabilità glicemica', 'COGI_GV', '', 1),
       ]),
       section('Poincaré ed entropia', const [
         _R('Asse maggiore (a)', 'Poincare_a', 'mg/dL', 1),
@@ -510,11 +495,11 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
         _R('Entropia di Markov (massimo ln 5 = 1,609)', 'Entropia_Markov', '', 3),
       ]),
       section('Ellisse di Poincaré', const [
-        _R('SD1 a 60 min', 'Ell60_SD1', 'mg/dL', 1, ref: 'Crenier 2014, 7 sani: 9,9 ± 2,4'),
-        _R('SD2 a 60 min', 'Ell60_SD2', 'mg/dL', 1, ref: 'Crenier 2014, 7 sani: 18,1 ± 6,6'),
-        _R('Area AFE a 60 min', 'Ell60_AFE', 'mg²/dL²', 0, ref: 'Crenier 2014, 7 sani: 597 ± 362'),
-        _R('Forma SFE a 60 min', 'Ell60_SFE', '', 2, ref: 'Crenier 2014, 7 sani: 1,83 ± 0,43'),
-        _R('Area S a 15 min', 'Ell15_AFE', 'mg²/dL²', 0, ref: 'Montaser 2025, media: 616 (sani Ab negativi), 776 (sani), 4313 (T2D), 6582 (T1D)'),
+        _R('Deviazione standard trasversale (SD1) a 60 min', 'Ell60_SD1', 'mg/dL', 1, ref: 'Crenier 2014, 7 sani: 9,9 ± 2,4'),
+        _R('Deviazione standard longitudinale (SD2) a 60 min', 'Ell60_SD2', 'mg/dL', 1, ref: 'Crenier 2014, 7 sani: 18,1 ± 6,6'),
+        _R('Area dell\'ellisse (AFE) a 60 min', 'Ell60_AFE', 'mg²/dL²', 0, ref: 'Crenier 2014, 7 sani: 597 ± 362'),
+        _R('Rapporto di forma dell\'ellisse (SFE) a 60 min', 'Ell60_SFE', '', 2, ref: 'Crenier 2014, 7 sani: 1,83 ± 0,43'),
+        _R('Area dell\'ellisse (S) a 15 min', 'Ell15_AFE', 'mg²/dL²', 0, ref: 'Montaser 2025, media: 616 (sani Ab negativi), 776 (sani), 4313 (T2D), 6582 (T1D)'),
       ]),
       section('Asimmetria e variazioni rapide', const [
         _R('Indice di Porta (quota di discese, lag 5 min)', 'Asim_Porta_%', '%', 1, ref: '50% = simmetria; metodo dell\'HRV, nessun riferimento per il glucosio'),
@@ -648,75 +633,133 @@ class _RB {
 
 // Riferimenti non diabetici di Hill et al. 2011 (media ± 2 SD, 72 h); "0-x" vale "sotto x".
 const List<_RB> _kRifHill = [
-  _RB('MAGE, mg/dL', 'MAGE', 1, hi: 50.4),
-  _RB('Lability Index, (mg/dL)²/h', 'LI_rGV_k60', 1, hi: 1523),
-  _RB('J-index', 'J-index', 1, lo: 4.7, hi: 23.6),
-  _RB('LBGI', 'LBGI_rGV', 2, hi: 6.9),
-  _RB('HBGI', 'HBGI_rGV', 2, hi: 7.7),
-  _RB('ADRR', 'ADRR_rGV', 1, hi: 8.7),
-  _RB('GRADE (mediana)', 'GRADE_rGV', 2, hi: 4.7),
-  _RB('M-value', 'M-value_rGV', 1, hi: 12.5),
+  _RB('Escursioni glicemiche (MAGE), mg/dL', 'MAGE', 1, hi: 50.4),
+  _RB('Indice di labilità (LI), (mg/dL)²/h', 'LI_rGV_k60', 1, hi: 1523),
+  _RB('Indice J (J-index)', 'J-index', 1, lo: 4.7, hi: 23.6),
+  _RB('Indice di glicemia bassa (LBGI)', 'LBGI_rGV', 2, hi: 6.9),
+  _RB('Indice di glicemia alta (HBGI)', 'HBGI_rGV', 2, hi: 7.7),
+  _RB('Intervallo di rischio giornaliero (ADRR)', 'ADRR_rGV', 1, hi: 8.7),
+  _RB('Rischio glicemico nel diabete (GRADE, mediana)', 'GRADE_rGV', 2, hi: 4.7),
+  _RB('Valore M (M-value)', 'M-value_rGV', 1, hi: 12.5),
 ];
 
 // Coorte non diabetica di Shah et al. 2019: media ± SD (media, SD, CV) e mediana (IQR) per i tempi.
 const List<_RB> _kRifShah = [
   _RB('Glicemia media, mg/dL', 'Media', 1, lo: 92, hi: 106),
-  _RB('SD, mg/dL', 'SD', 1, lo: 14, hi: 20),
-  _RB('CV, %', 'CV_%', 1, lo: 14, hi: 20),
-  _RB('Tempo tra 70 e 139 mg/dL, %', 'TIR_70-140_%', 1, lo: 93, hi: 98),
-  _RB('Tempo sotto 70 mg/dL, %', 'TBR_<70_%', 1, lo: 0.3, hi: 2.9),
+  _RB('Deviazione standard (SD), mg/dL', 'SD', 1, lo: 14, hi: 20),
+  _RB('Coefficiente di variazione (CV), %', 'CV_%', 1, lo: 14, hi: 20),
+  _RB('Tempo tra 70 e 139 mg/dL (TIR), %', 'TIR_70-140_%', 1, lo: 93, hi: 98),
+  _RB('Tempo sotto 70 mg/dL (TBR), %', 'TBR_<70_%', 1, lo: 0.3, hi: 2.9),
 ];
 
-/// Livelli di glicemia sull'asse mg/dL: minimo-massimo, percentili, mediana e media.
-class _LevelPainter extends CustomPainter {
+/// Raincloud delle letture: nuvola (densita'), riquadro con percentili e pioggia delle letture singole, sull'asse mg/dL.
+class _RainPainter extends CustomPainter {
   final CgmAnalysis a;
-  _LevelPainter(this.a);
+  final List<double> xs; // letture, sottocampionate
+  final double lo;
+  final double hi;
+  final List<double> dens; // densita' normalizzata a 1 sulle 160 ascisse tra lo e hi
+  _RainPainter._(this.a, this.xs, this.lo, this.hi, this.dens);
+
+  factory _RainPainter(CgmAnalysis a) {
+    final all = [for (final x in a.grid) if (x.isFinite) x];
+    if (all.length < 30) return _RainPainter._(a, const [], 0, 1, const []);
+    final stride = math.max(1, all.length ~/ 1500);
+    final xs = [for (var i = 0; i < all.length; i += stride) all[i]];
+    var mn = all.first, mx = all.first;
+    for (final x in all) {
+      if (x < mn) mn = x;
+      if (x > mx) mx = x;
+    }
+    final lo = math.max(0.0, (math.min(mn, 70.0) / 20).floor() * 20.0);
+    final hi = (math.max(mx, 180.0) / 20).ceil() * 20.0;
+    final sd = a.v['SD'] ?? 20.0;
+    final h = math.max(2.0, 1.06 * sd * math.pow(xs.length.toDouble(), -0.2).toDouble());
+    const n = 160;
+    final d = List<double>.filled(n, 0);
+    var m = 0.0;
+    for (var j = 0; j < n; j++) {
+      final x = lo + (hi - lo) * j / (n - 1);
+      var t = 0.0;
+      for (final xi in xs) {
+        final z = (x - xi) / h;
+        if (z > -4 && z < 4) t += math.exp(-0.5 * z * z);
+      }
+      d[j] = t;
+      if (t > m) m = t;
+    }
+    if (m > 0) {
+      for (var j = 0; j < n; j++) {
+        d[j] /= m;
+      }
+    }
+    return _RainPainter._(a, xs, lo, hi, d);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final v = a.v;
-    final mn = v['Min'], mx = v['Max'], p5 = v['P5'], p25 = v['P25'], p75 = v['P75'], p95 = v['P95'], md = v['Mediana'], me = v['Media'];
-    if (mn == null || mx == null || p5 == null || p25 == null || p75 == null || p95 == null || md == null || me == null) return;
+    final p5 = v['P5'], p25 = v['P25'], p75 = v['P75'], p95 = v['P95'], md = v['Mediana'], me = v['Media'];
+    if (xs.isEmpty || p5 == null || p25 == null || p75 == null || p95 == null || md == null || me == null) return;
     final k = kLabelScale;
     const left = 14.0;
     final right = size.width - 14;
     if (right - left < 60) return;
-    final lo = math.max(0.0, (math.min(mn, 70.0) / 20).floor() * 20.0);
-    final hi = (math.max(mx, 180.0) / 20).ceil() * 20.0;
     double px(double x) => left + (x - lo) / (hi - lo) * (right - left);
-    final cy = 44 * k;
-    canvas.drawRect(Rect.fromLTRB(px(70), cy - 30 * k, px(180), cy + 30 * k), Paint()..color = _cBandFill);
+    final top = 6.0;
+    final base = 62 * k; // base della nuvola
+    final boxY = 78 * k;
+    final rainTop = 94 * k;
+    final rainBot = 122 * k;
+    canvas.drawRect(Rect.fromLTRB(px(70), top, px(180), rainBot), Paint()..color = _cBandFill);
     final step = (hi - lo) > 200 ? 50.0 : 20.0;
     final grid = Paint()
       ..color = _cGrid
       ..strokeWidth = 0.6;
     for (var t = (lo / step).ceil() * step; t <= hi; t += step) {
-      canvas.drawLine(Offset(px(t), cy - 30 * k), Offset(px(t), cy + 30 * k), grid);
-      _label(canvas, t.round().toString(), Offset(px(t), cy + 40 * k), center: true, size: 9);
+      canvas.drawLine(Offset(px(t), top), Offset(px(t), rainBot), grid);
+      _label(canvas, t.round().toString(), Offset(px(t), rainBot + 10 * k), center: true, size: 9);
     }
+    // nuvola
+    final cloud = Path()..moveTo(px(lo), base);
+    final n = dens.length;
+    for (var j = 0; j < n; j++) {
+      cloud.lineTo(px(lo + (hi - lo) * j / (n - 1)), base - dens[j] * (base - top - 4));
+    }
+    cloud.lineTo(px(hi), base);
+    cloud.close();
+    canvas.drawPath(cloud, Paint()..color = const Color(0x803E8EDE));
+    canvas.drawPath(
+        cloud,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = _cBlue);
+    // pioggia
+    final dot = Paint()..color = const Color(0x803E8EDE);
+    final pts = xs.length > 400 ? [for (var i = 0; i < xs.length; i += xs.length ~/ 400) xs[i]] : xs;
+    for (var i = 0; i < pts.length; i++) {
+      final jy = ((i * 7919) % 1000) / 1000.0;
+      canvas.drawCircle(Offset(px(pts[i]), rainTop + jy * (rainBot - rainTop)), 1.3, dot);
+    }
+    // riquadro: baffi 5-95, scatola 25-75, mediana, media
     final thin = Paint()
       ..color = _cLine
       ..strokeWidth = 1.5;
-    canvas.drawLine(Offset(px(mn), cy), Offset(px(mx), cy), thin);
-    canvas.drawLine(Offset(px(mn), cy - 6), Offset(px(mn), cy + 6), thin);
-    canvas.drawLine(Offset(px(mx), cy - 6), Offset(px(mx), cy + 6), thin);
-    canvas.drawRect(Rect.fromLTRB(px(p5), cy - 6, px(p95), cy + 6), Paint()..color = _cAgpInner);
-    canvas.drawRect(Rect.fromLTRB(px(p25), cy - 12, px(p75), cy + 12), Paint()..color = _cBlue);
+    canvas.drawLine(Offset(px(p5), boxY), Offset(px(p95), boxY), thin);
+    canvas.drawRect(Rect.fromLTRB(px(p25), boxY - 8 * k, px(p75), boxY + 8 * k), Paint()..color = _cBlue);
     canvas.drawLine(
-        Offset(px(md), cy - 14),
-        Offset(px(md), cy + 14),
+        Offset(px(md), boxY - 10 * k),
+        Offset(px(md), boxY + 10 * k),
         Paint()
           ..color = _cTrace
           ..strokeWidth = 2.5);
-    canvas.drawCircle(Offset(px(me), cy), 5, Paint()..color = const Color(0xFF0B1220));
-    canvas.drawCircle(Offset(px(me), cy), 3.8, Paint()..color = _cHigh2);
-    _label(canvas, cgmFmt(mn, 0), Offset(px(mn), cy - 20 * k), center: true, size: 9);
-    _label(canvas, cgmFmt(mx, 0), Offset(px(mx), cy - 20 * k), center: true, size: 9);
-    _label(canvas, cgmFmt(md, 0), Offset(px(md), cy - 24 * k), center: true, size: 9, color: _cTrace);
+    canvas.drawCircle(Offset(px(me), boxY), 5, Paint()..color = const Color(0xFF0B1220));
+    canvas.drawCircle(Offset(px(me), boxY), 3.8, Paint()..color = _cHigh2);
   }
 
   @override
-  bool shouldRepaint(covariant _LevelPainter old) => old.a != a;
+  bool shouldRepaint(covariant _RainPainter old) => old.a != a;
 }
 
 /// Misure in mg/dL come lunghezze, tutte sulla stessa scala.
@@ -841,51 +884,6 @@ class _RifPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RifPainter old) => old.a != a || old.rows != rows;
-}
-
-class _HistPainter extends CustomPainter {
-  final CgmAnalysis a;
-  _HistPainter(this.a);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final hi = (math.max(200.0, _maxFinite(a.grid, 0)) / 2).ceil() * 2.0;
-    final nb = ((hi - 40) / 2).ceil();
-    final counts = List<int>.filled(nb, 0);
-    for (final x in a.grid) {
-      if (!x.isFinite) continue;
-      final i = ((x - 40) / 2).floor();
-      if (i >= 0 && i < nb) counts[i]++;
-    }
-    var cm = 1;
-    for (final c in counts) {
-      if (c > cm) cm = c;
-    }
-    final p = _Plot(size, 40, hi, 0, cm * 1.08);
-    if (!p.ok) return;
-    p.band(canvas);
-    final bar = Paint()..color = _cBlue;
-    for (var i = 0; i < nb; i++) {
-      if (counts[i] == 0) continue;
-      canvas.drawRect(Rect.fromLTRB(p.px(40.0 + 2 * i), p.py(counts[i].toDouble()), p.px(42.0 + 2 * i), p.py(0)), bar);
-    }
-    final med = a.v['Mediana'];
-    if (med != null) {
-      canvas.drawLine(
-          Offset(p.px(med), p.top),
-          Offset(p.px(med), p.bottom),
-          Paint()
-            ..color = _cAgpMedian
-            ..strokeWidth = 1.2);
-    }
-    for (var x = 50.0; x < hi; x += 50) {
-      _label(canvas, x.round().toString(), Offset(p.px(x), p.bottom + 9 * kLabelScale), center: true, size: 9);
-    }
-    _label(canvas, cm.toString(), Offset(p.left - 4, p.py(cm.toDouble())), right: true);
-  }
-
-  @override
-  bool shouldRepaint(covariant _HistPainter old) => old.a != a;
 }
 
 class _TracePainter extends CustomPainter {

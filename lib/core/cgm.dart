@@ -1173,7 +1173,7 @@ List<String> cgmComments(CgmAnalysis a) {
     final dz = (m - 99).abs();
     final pos = dz <= 7 ? 'entro una SD' : (dz <= 14 ? 'tra una e due SD' : 'oltre due SD');
     final lato = m >= 99 ? 'sopra' : 'sotto';
-    out.add('Glicemia media ${cgmFmt(m)} mg/dL, GMI ${cgmFmt(gmi, 2)}%. Nella coorte non diabetica di Shah la media è 99 ± 7 mg/dL: '
+    out.add('Glicemia media ${cgmFmt(m)} mg/dL, indicatore di gestione del glucosio (GMI) ${cgmFmt(gmi, 2)}%. Nella coorte non diabetica di Shah la media è 99 ± 7 mg/dL: '
         '${dz <= 7 ? 'il valore è $pos dalla media della coorte' : 'il valore è $pos $lato la media della coorte'}. È un confronto con una coorte, non con un intervallo di riferimento.');
   }
   final tir = v['TIR_70-180_%'], b70 = v['TBR_<70_%'], b54 = v['TBR_<54_%'], a180 = v['TAR_>180_%'], a250 = v['TAR_>=250_%'];
