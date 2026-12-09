@@ -37,7 +37,7 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
   int _durMin = 5;
   bool _conEcg = false;
   BioSchema? _sch; // schema in uso
-  int _durS = 300;
+  double _durS = 300; // durata effettiva: atti completi, almeno quella scelta
 
   // ECG
   final List<EcgDev> _devs = [];
@@ -223,7 +223,7 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
     final s = _scelto;
     if (s == null) return;
     _sch = s;
-    _durS = _durMin * 60;
+    _durS = s.cicliPer(_durMin * 60) * s.cicloS;
     _err = null;
     _ris = null;
     if (_conEcg) {
@@ -234,19 +234,28 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
     _t0 = DateTime.now();
     setState(() => _f = _Fase.corsa);
     _timer?.cancel();
+    // Il timer serve solo a mostrare i secondi: la sessione finisce quando il pacer ha fatto tutti i suoi atti.
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return;
       final n = DateTime.now().difference(_t0!).inSeconds;
-      if (n >= _durS) {
-        t.cancel();
-        setState(() {
-          _trascorsi = _durS;
-          _f = _Fase.fine;
-        });
-      } else {
-        setState(() => _trascorsi = n);
-      }
+      final tetto = _durS.floor();
+      setState(() => _trascorsi = n > tetto ? tetto : n);
     });
+  }
+
+  /// Il pacer ha concluso l'ultimo atto: fine della sessione senza ECG.
+  void _fineCorsa() {
+    if (_f != _Fase.corsa) return;
+    _timer?.cancel();
+    setState(() {
+      _trascorsi = _durS.round();
+      _f = _Fase.fine;
+    });
+  }
+
+  static String _mmss(double sec) {
+    final n = sec.round();
+    return '${n ~/ 60}:${(n % 60).toString().padLeft(2, '0')}';
   }
 
   void _ferma() {
@@ -293,7 +302,8 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
     _id = d.id;
     _storage.saveFascia(d.id, d.name);
     _fascia = (id: d.id, name: d.name);
-    _rec = EcgRec((_durS * kEcgFs).round(), stabileS: kEcgStabileS);
+    // Margine in piu': la sessione la chiude il pacer a respiro completo, non il numero di campioni.
+    _rec = EcgRec(((_durS + kEcgMargine) * kEcgFs).round(), stabileS: kEcgStabileS);
     setState(() {
       _err = null;
       _f = _Fase.collega;
@@ -514,6 +524,15 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
           selected: {_durMin},
           onSelectionChanged: (v) => setState(() => _durMin = v.first),
         ));
+        c.add(Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            sc == null
+                ? 'La sessione finisce sempre a respiro completo, quindi può durare qualche secondo in più.'
+                : 'Con questo schema: ${sc.cicliPer(_durMin * 60)} respiri completi, ${_mmss(sc.cicliPer(_durMin * 60) * sc.cicloS)}.',
+            style: tt.bodySmall,
+          ),
+        ));
         c.add(SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Registra l\'ECG con la fascia Polar'),
@@ -535,7 +554,7 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
                 final sc2 = _scelto;
                 if (sc2 == null) return;
                 _sch = sc2;
-                _durS = _durMin * 60;
+                _durS = sc2.cicliPer(_durMin * 60) * sc2.cicloS;
                 _ris = null;
                             _cercaNuova();
               },
@@ -571,7 +590,15 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
         final rec = _rec;
         if (rec != null && s != null) {
           final attesa = rec.inAttesa;
-          if (!attesa) c.add(PacerView(schema: s, sessioneS: rec.seconds.toDouble(), totaleS: _durS));
+          if (!attesa) {
+            c.add(PacerView(
+              schema: s,
+              cicli: s.cicliPer(_durMin * 60),
+              onCompletato: () => _chiudi(null),
+              sessioneS: rec.seconds.toDouble(),
+              totaleS: _durS.round(),
+            ));
+          }
           c.addAll([
             Text(s.nome, style: tt.titleMedium),
             if (attesa)
@@ -589,7 +616,13 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
       case _Fase.corsa:
         if (s != null) {
           c.addAll([
-            PacerView(schema: s, sessioneS: _trascorsi.toDouble(), totaleS: _durS),
+            PacerView(
+              schema: s,
+              cicli: s.cicliPer(_durMin * 60),
+              onCompletato: _fineCorsa,
+              sessioneS: _trascorsi.toDouble(),
+              totaleS: _durS.round(),
+            ),
             Text(s.nome, style: tt.titleMedium),
             const SizedBox(height: 8),
             LinearProgressIndicator(value: (_trascorsi / _durS).clamp(0.0, 1.0).toDouble()),

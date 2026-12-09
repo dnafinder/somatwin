@@ -105,6 +105,30 @@ void main() {
       expect(r.contatore(4.5), '5/4,6');
     });
 
+    test('cicliPer: atti completi che coprono la durata', () {
+      const f = BioSchema('f', 5, 0, 5, 0); // 10 s
+      expect(f.cicliPer(180), 18);
+      expect(f.cicliPer(300), 30);
+      expect(f.cicliPer(181), 19);
+      const w = BioSchema('w', 4, 7, 8, 0); // 19 s
+      expect(w.cicliPer(300), 16); // 304 s
+      expect(w.cicliPer(300) * w.cicloS, 304);
+      expect(w.cicliPer(180), 10); // 190 s
+      const b = BioSchema('b', 4, 4, 4, 4); // 16 s
+      expect(b.cicliPer(180), 12); // 192 s
+      expect(b.cicliPer(192), 12);
+      expect(b.cicliPer(193), 13);
+      const r = BioSchema('r', 4, 1, 8, 1); // 14 s
+      expect(r.cicliPer(900), 65); // 910 s
+      for (final x in kBioPredefiniti) {
+        for (final d in [180.0, 300.0, 600.0, 900.0]) {
+          final n = x.cicliPer(d);
+          expect(n * x.cicloS >= d, true);
+          expect((n - 1) * x.cicloS < d, true);
+        }
+      }
+    });
+
     test('4-7-8 presente', () {
       final x = kBioPredefiniti.firstWhere((e) => e.nome == 'Sonno di Weil');
       expect(x.cicloS, 19);

@@ -32,6 +32,9 @@ class BioSchema {
       cicloS >= 2 &&
       cicloS <= 60;
 
+  /// Atti completi che servono per coprire almeno [durataS] secondi: la sessione finisce a espirazione conclusa.
+  int cicliPer(double durataS) => (durataS / cicloS - 1e-9).ceil();
+
   static String _f(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1).replaceAll('.', ',');
 
   /// "4-0-6-0 s · 6,0 atti/min".
