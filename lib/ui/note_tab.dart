@@ -18,6 +18,11 @@ class NoteTab extends StatelessWidget {
           'ciascuna rapportata al massimo dei gradini validi.',
     ),
     (
+      'Cicli per gradino',
+      'Per ogni gradino valido la frequenza cardiaca è ricostruita a 4 Hz e tagliata in segmenti lunghi quanto un periodo del pacer, a partire da ogni picco. '
+          'L\'ampiezza di un ciclo è la media dei due picchi che lo delimitano meno la valle in mezzo. Il picco si cerca con la stessa regola dell\'HRV fasico.',
+    ),
+    (
       'Spettro per gradino',
       'In orizzontale la frequenza in Hz (0,1 Hz sono 6 respiri al minuto); in verticale quanta oscillazione c\'è a quella frequenza, con la stessa scala per tutti i gradini. '
           'La linea verticale è il ritmo del pacer e la fascia colorata il suo intorno (±0,015 Hz). Un picco sulla linea vuol dire che il cuore segue il respiro guidato. '

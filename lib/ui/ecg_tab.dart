@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../core/ecg.dart';
 import '../core/ecg_rec.dart';
 import '../core/ecg_ref.dart';
+import '../core/hrv.dart';
 import '../core/hrv_history.dart';
 import '../core/hrv_import.dart';
 import '../core/models.dart';
@@ -51,6 +52,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   /// Dettaglio per gradino della risonanza, calcolato una volta per registrazione (l'analisi non e' leggera).
   final Expando<List<RisoDettaglio>> _detCache = Expando<List<RisoDettaglio>>();
   final Expando<RisoSpettrogramma> _spgCache = Expando<RisoSpettrogramma>();
+  final Expando<List<_RisoCicli>> _cicliCache = Expando<List<_RisoCicli>>();
   List<EcgSalvato> _salvate = [];
   EcgSalvato? _vista;
   bool _appenaSalvata = false;
@@ -292,6 +294,27 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       const SizedBox(height: 4),
       Text(
         'Spettro per gradino, frequenza in Hz. Linea: ritmo del pacer. Fascia: ±${kRisoBandaHz.toString().replaceAll('.', ',')} Hz.',
+        style: tt.bodySmall,
+      ),
+      const SizedBox(height: 12),
+      Text('Cicli per gradino', style: tt.titleSmall),
+      const SizedBox(height: 4),
+      SizedBox(
+        height: 24 + 64.0 * det.length,
+        width: double.infinity,
+        child: CustomPaint(
+          painter: _RisoCicliPainter(
+            (_cicliCache[det] ??= _risoCicli(det)),
+            const Color(0xFFE040D0),
+            cs.primary,
+            cs.onSurface,
+            cs.outlineVariant,
+          ),
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Sinistra: cicli dal picco di FC con la media (magenta). Destra: ampiezza picco-valle di ogni ciclo, in bpm. Stesse scale in tutti i gradini.',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 8),
@@ -970,6 +993,169 @@ class _RisoPainter extends CustomPainter {
 }
 
 /// Spettri dei gradini della risonanza, uno sopra l'altro, con la stessa scala verticale e la fascia del pacer.
+/// Cicli respiratori di un gradino: segmenti di FC lunghi un periodo del pacer, a partire da ogni picco, e ampiezza picco-valle di ogni ciclo.
+class _RisoCicli {
+  final double atti;
+  final bool valido;
+  final List<List<double>> segs;
+  final List<double> amps;
+  const _RisoCicli(this.atti, this.valido, this.segs, this.amps);
+}
+
+List<_RisoCicli> _risoCicli(List<RisoDettaglio> det) {
+  final out = <_RisoCicli>[];
+  for (final d in det) {
+    final h = d.valido ? analyzeHrv(d.rr) : null;
+    if (h == null) {
+      out.add(_RisoCicli(d.atti, false, const [], const []));
+      continue;
+    }
+    final cyc = (60 / d.atti * kHrvFs).round();
+    final hrx = h.hrx, pks = h.peaks;
+    final segs = <List<double>>[];
+    for (var i = 0; i < pks.length; i++) {
+      if (pks[i] + cyc <= hrx.length) segs.add(hrx.sublist(pks[i], pks[i] + cyc));
+    }
+    final amps = <double>[];
+    for (var i = 0; i + 1 < pks.length; i++) {
+      int? tr;
+      for (final q in h.troughs) {
+        if (q > pks[i] && q < pks[i + 1]) {
+          tr = q;
+          break;
+        }
+      }
+      if (tr != null) amps.add((hrx[pks[i]] + hrx[pks[i + 1]]) / 2 - hrx[tr]);
+    }
+    out.add(_RisoCicli(d.atti, true, segs, amps));
+  }
+  return out;
+}
+
+class _RisoCicliPainter extends CustomPainter {
+  final List<_RisoCicli> c;
+  final Color media;
+  final Color barra;
+  final Color ink;
+  final Color grid;
+  _RisoCicliPainter(this.c, this.media, this.barra, this.ink, this.grid);
+
+  void _txt(Canvas cv, String t, double x, double y, {double fs = 10, bool destra = false, bool centro = false}) {
+    final tp = TextPainter(
+      text: TextSpan(text: t, style: TextStyle(color: ink, fontSize: fs)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final dx = centro ? x - tp.width / 2 : (destra ? x - tp.width : x);
+    tp.paint(cv, Offset(dx, y));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (c.isEmpty) return;
+    const padL = 30.0, padB = 22.0, gap = 22.0;
+    final wTot = size.width - padL - 8;
+    final wL = wTot * 0.6, wR = wTot - wL - gap;
+    final h = size.height - padB;
+    if (wL <= 20 || wR <= 20 || h <= 0) return;
+    var lo = 1e9, hi = -1e9, tmax = 0.0, amax = 0.0, nmax = 1;
+    for (final g in c) {
+      if (!g.valido) continue;
+      tmax = math.max(tmax, 60 / g.atti);
+      for (final sg in g.segs) {
+        for (final v in sg) {
+          lo = math.min(lo, v);
+          hi = math.max(hi, v);
+        }
+      }
+      for (final a in g.amps) {
+        amax = math.max(amax, a);
+      }
+      nmax = math.max(nmax, g.amps.length);
+    }
+    if (hi <= lo || tmax <= 0 || amax <= 0) return;
+    final pad = math.max(1.0, (hi - lo) * 0.06);
+    lo -= pad;
+    hi += pad;
+    amax *= 1.15;
+    final rowH = h / c.length;
+    final gridP = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    final seg = Paint()
+      ..color = ink.withAlpha(70)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8;
+    final mp = Paint()
+      ..color = media
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2;
+    double px(double t) => padL + t / tmax * wL;
+    double py(double v, double top, double hh) => top + (1 - (v - lo) / (hi - lo)) * hh;
+    for (var r = 0; r < c.length; r++) {
+      final g = c[r];
+      final top = r * rowH + 3, bot = (r + 1) * rowH - 3, hh = bot - top;
+      canvas.drawLine(Offset(padL, bot), Offset(size.width - 8, bot), gridP);
+      _txt(canvas, '${g.atti.toStringAsFixed(1)} atti/min', padL + 4, top);
+      if (!g.valido || g.segs.isEmpty) {
+        _txt(canvas, 'dati insufficienti', padL + 4, top + hh / 2 - 6);
+        continue;
+      }
+      final n = g.segs.first.length;
+      Path curva(List<double> v) {
+        final p = Path();
+        for (var i = 0; i < v.length; i++) {
+          final x = px(i / kHrvFs), y = py(v[i], top, hh);
+          if (i == 0) {
+            p.moveTo(x, y);
+          } else {
+            p.lineTo(x, y);
+          }
+        }
+        return p;
+      }
+
+      for (final sg in g.segs) {
+        canvas.drawPath(curva(sg), seg);
+      }
+      canvas.drawPath(
+        curva([for (var i = 0; i < n; i++) g.segs.map((sg) => sg[i]).reduce((a, b) => a + b) / g.segs.length]),
+        mp,
+      );
+      // ampiezza per ciclo
+      final x0 = padL + wL + gap;
+      final bw = wR / nmax;
+      for (var i = 0; i < g.amps.length; i++) {
+        final y = bot - g.amps[i] / amax * hh;
+        canvas.drawRect(Rect.fromLTRB(x0 + i * bw + 0.6, y, x0 + (i + 1) * bw - 0.6, bot), Paint()..color = barra);
+      }
+      if (g.amps.isNotEmpty) {
+        var m = 0.0;
+        for (final a in g.amps) {
+          m += a;
+        }
+        m /= g.amps.length;
+        final ym = bot - m / amax * hh;
+        canvas.drawLine(
+          Offset(x0, ym),
+          Offset(x0 + wR, ym),
+          Paint()
+            ..color = media
+            ..strokeWidth = 1.6,
+        );
+        _txt(canvas, '${m.toStringAsFixed(1)} bpm', x0 + wR, top, destra: true);
+      }
+    }
+    for (var k = 0; k <= tmax.floor(); k += 2) {
+      _txt(canvas, '$k', px(k.toDouble()), h + 3, centro: true);
+    }
+    _txt(canvas, 's dal picco di FC', padL + wL / 2, h + 12, centro: true, fs: 9);
+    _txt(canvas, 'ciclo', padL + wL + gap + wR / 2, h + 12, centro: true, fs: 9);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RisoCicliPainter old) => old.c != c;
+}
+
 class _RisoSpettriPainter extends CustomPainter {
   final List<RisoDettaglio> d;
   final Color curva;

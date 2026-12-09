@@ -901,21 +901,8 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     return [
       _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Variazione tonico → fasico', style: tt.titleMedium),
-        const Text('Solo le misure valide in entrambe le letture. Variazione percentuale = (fasico − tonico) / tonico.'),
-        const SizedBox(height: 8),
-        for (final r in rows)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(r.label, style: tt.titleSmall),
-              Text(
-                '${hrvFx(r.tonico, r.dec)} → ${hrvFx(r.fasico, r.dec)}${r.unit.isEmpty ? '' : ' ${r.unit}'} · '
-                '${r.assoluta >= 0 ? '+' : ''}${hrvFx(r.assoluta, r.dec)} · '
-                '${r.percento == null ? 'n/d' : '${r.percento! >= 0 ? '+' : ''}${hrvFx(r.percento!, 1)}%'} · ${r.lettura}',
-                style: tt.bodySmall,
-              ),
-            ]),
-          ),
+        _chart('Variazione del fasico sul tonico', 'In % del tonico, solo misure valide in entrambe le letture. Fascia grigia: entro ±5 %.',
+            12 + 44.0 * kLabelScale * rows.length + 18 * kLabelScale, _VarPainter(rows), tt),
         if (tiles.isNotEmpty) ...[const SizedBox(height: 8), _tiles(tiles)],
         for (final l in lines)
           Padding(
@@ -1595,6 +1582,62 @@ class _BalancePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BalancePainter old) => old.lf != lf || old.hf != hf || old.ratio != ratio;
+}
+
+class _VarPainter extends CustomPainter {
+  final List<HrvRow> rows;
+  _VarPainter(this.rows);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (rows.isEmpty) return;
+    var mx = 50.0;
+    for (final r in rows) {
+      final v = r.percento;
+      if (v != null && v.abs() > mx) mx = v.abs();
+    }
+    mx = math.min(200.0, (mx / 50).ceil() * 50.0);
+    final foot = 18 * kLabelScale;
+    final rowH = (size.height - foot) / rows.length;
+    final cx = size.width / 2;
+    final half = size.width / 2 - 46 * kLabelScale;
+    if (half < 30) return;
+    double px(double v) => cx + v.clamp(-mx, mx).toDouble() / mx * half;
+    canvas.drawRect(
+      Rect.fromLTRB(px(-5), 0, px(5), size.height - foot),
+      Paint()..color = const Color(0x249FB3C8),
+    );
+    final g = Paint()
+      ..color = _cGrid
+      ..strokeWidth = 0.6;
+    for (final v in [-mx, -mx / 2, 0.0, mx / 2, mx]) {
+      canvas.drawLine(Offset(px(v), 0), Offset(px(v), size.height - foot), g);
+      _hl(canvas, '${v > 0 ? '+' : ''}${v.round()}', Offset(px(v), size.height - foot + 9 * kLabelScale), center: true);
+    }
+    for (var i = 0; i < rows.length; i++) {
+      final r = rows[i];
+      final top = i * rowH;
+      _hl(canvas, r.label, Offset(4, top + 9 * kLabelScale), size: 10);
+      _hl(
+        canvas,
+        '${hrvFx(r.tonico, r.dec)} → ${hrvFx(r.fasico, r.dec)}${r.unit.isEmpty ? '' : ' ${r.unit}'}',
+        Offset(size.width - 4, top + 9 * kLabelScale),
+        right: true,
+      );
+      final v = r.percento;
+      final yb = top + 24 * kLabelScale, hb = 12.0;
+      if (v == null) continue;
+      final x1 = px(v);
+      final col = v.abs() < 5 ? _cLine : (v > 0 ? _cP : _cT);
+      canvas.drawRect(Rect.fromLTRB(math.min(cx, x1), yb - hb / 2, math.max(cx, x1), yb + hb / 2), Paint()..color = col);
+      final clip = v.abs() > mx;
+      final txt = '${clip && v < 0 ? '‹ ' : ''}${v >= 0 ? '+' : ''}${hrvFx(v, 0)} %${clip && v > 0 ? ' ›' : ''}';
+      _hl(canvas, txt, Offset(v >= 0 ? x1 + 4 : x1 - 4, yb), right: v < 0, size: 10);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VarPainter old) => old.rows != rows;
 }
 
 class _RsaCyclesPainter extends CustomPainter {
