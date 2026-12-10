@@ -108,7 +108,7 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
     final r = _risonanza;
     return [
       ...kBioPredefiniti,
-      if (r != null) BioSchema.respiro('Risonanza ${r.toStringAsFixed(1).replaceAll('.', ',')} atti/min', r),
+      if (r != null) BioSchema.respiro('Risonanza ${r.toStringAsFixed(1)} atti/min', r),
       ..._custom,
     ];
   }

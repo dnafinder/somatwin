@@ -481,7 +481,7 @@ String vossPosizione(double v, (double, double, double, int) r) {
 
 // ------------------------------------------------------------------ testo di lettura (descrittivo, nessuna lettura simpato-vagale)
 
-String hrvFx(double v, int d) => v.toStringAsFixed(d).replaceAll('.', ',').replaceAll('-', '−');
+String hrvFx(double v, int d) => v.toStringAsFixed(d).replaceAll('-', '−');
 String _sg(double v, int d) => v < 0 ? hrvFx(v, d) : '+${hrvFx(v, d)}';
 
 /// Righe (etichetta, testo) generate dagli stessi numeri del profilo: sovrapposizione, scomposizione, spostamento, forma, entropia.

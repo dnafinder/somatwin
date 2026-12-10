@@ -84,7 +84,7 @@ List<double> _niceTicks(double lo, double hi, int n) {
   return out;
 }
 
-String _fmt(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1).replaceAll('.', ',');
+String _fmt(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
 
 void _text(Canvas c, String s, Offset o, {double size = 9, Color color = _pcLine, bool right = false, bool center = false}) {
   final tp = TextPainter(

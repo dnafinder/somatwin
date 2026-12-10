@@ -51,8 +51,8 @@ void main() {
 
     test('descrizione e salvataggio', () {
       const s = BioSchema('Relax', 4, 0, 6, 0);
-      expect(s.descrizione, '4-0-6-0 s · 6,0 atti/min');
-      expect(BioSchema.respiro('r', 5.5).descrizione.contains('5,5 atti/min'), true);
+      expect(s.descrizione, '4-0-6-0 s · 6.0 atti/min');
+      expect(BioSchema.respiro('r', 5.5).descrizione.contains('5.5 atti/min'), true);
       final b = BioSchema.fromJson(s.toJson());
       expect(b.nome, 'Relax');
       expect(b.outS, 6);
@@ -64,7 +64,7 @@ void main() {
         expect(x.valido, true);
       }
       final box = kBioPredefiniti.firstWhere((e) => e.nome == 'Scarica lo stress (quadrato)');
-      expect(box.descrizione, '4-4-4-4 s · 3,8 atti/min');
+      expect(box.descrizione, '4-4-4-4 s · 3.8 atti/min');
       final w = kBioPredefiniti.firstWhere((e) => e.nome == 'Attivazione pre-allenamento');
       expect(w.cicloS, 21);
       final d = kBioPredefiniti.firstWhere((e) => e.nome == 'Calma profonda');
@@ -101,8 +101,8 @@ void main() {
       expect(w.contatore(18.99), '8/8');
       expect(w.contatore(19.0), '1/4');
       const r = BioSchema('r', 4.6, 0, 4.6, 0);
-      expect(r.contatore(0), '1/4,6');
-      expect(r.contatore(4.5), '5/4,6');
+      expect(r.contatore(0), '1/4.6');
+      expect(r.contatore(4.5), '5/4.6');
     });
 
     test('cicliPer: atti completi che coprono la durata', () {
@@ -132,7 +132,7 @@ void main() {
     test('4-7-8 presente', () {
       final x = kBioPredefiniti.firstWhere((e) => e.nome == 'Sonno di Weil');
       expect(x.cicloS, 19);
-      expect(x.descrizione, '4-7-8-0 s · 3,2 atti/min');
+      expect(x.descrizione, '4-7-8-0 s · 3.2 atti/min');
     });
   });
 }

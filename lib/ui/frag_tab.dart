@@ -11,7 +11,7 @@ const Color _cLunghi = Color(0xFF5AB0FF);
 const Color _cLinea = Color(0xFFD65DB1);
 const Color _cGrid = Color(0x339FB3C8);
 
-String _d1(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+String _d1(double v) => v.toStringAsFixed(1);
 
 /// Esito della frammentazione per una registrazione ECG lunga (circa 20 minuti, respiro libero).
 class FragView extends StatefulWidget {

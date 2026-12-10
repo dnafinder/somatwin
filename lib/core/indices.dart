@@ -158,7 +158,7 @@ Report computeReport(Measurements m, Anamnesis an, AbsiTable absi) {
   ];
   final bmiC = bmiLabels[cls(bmi, [15, 16, 18.5, 25, 30, 35, 40, 45, 50, 60])];
   add(gA, 'BMI', 'Indice di massa corporea (BMI di Trefethen)', _f(bmi, 2),
-      unit: 'kg/m^2,5', reference: '18.5 - 25', comment: bmiC.label, sev: bmiC.sev);
+      unit: 'kg/m^2.5', reference: '18.5 - 25', comment: bmiC.label, sev: bmiC.sev);
   final bmic = bmiClassic(w, h);
   v['BMI_CLASSIC'] = bmic;
   add(gA, 'BMI_CLASSIC', 'BMI classico (peso/altezza^2)', _f(bmic, 2),
@@ -177,7 +177,7 @@ Report computeReport(Measurements m, Anamnesis an, AbsiTable absi) {
   add(gA, 'BSA', 'Superficie corporea (media troncata di 13 formule)', _f(bsa, 1), unit: 'm2');
   final bvol = w * 1000 / 1010;
   v['BVOL'] = bvol;
-  add(gA, 'BVOL', 'Volume corporeo stimato (densita\' 1,010 kg/L)', _f(bvol, 2), unit: 'L');
+  add(gA, 'BVOL', 'Volume corporeo stimato (densita\' 1.010 kg/L)', _f(bvol, 2), unit: 'L');
 
   // Grant e pesi ideali
   var iwl = mround(h - 100 - (h - 150) / (4 - sex * 2), 1);

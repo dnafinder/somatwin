@@ -24,15 +24,15 @@ class NoteTab extends StatelessWidget {
     ),
     (
       'Spettro per gradino',
-      'In orizzontale la frequenza in Hz (0,1 Hz sono 6 respiri al minuto); in verticale quanta oscillazione c\'è a quella frequenza, con la stessa scala per tutti i gradini. '
-          'La linea verticale è il ritmo del pacer e la fascia colorata il suo intorno (±0,015 Hz). Un picco sulla linea vuol dire che il cuore segue il respiro guidato. '
-          'Con circa 130 s la risoluzione dello spettro è di 0,008 Hz: la stessa distanza che separa due ritmi vicini. '
+      'In orizzontale la frequenza in Hz (0.1 Hz sono 6 respiri al minuto); in verticale quanta oscillazione c\'è a quella frequenza, con la stessa scala per tutti i gradini. '
+          'La linea verticale è il ritmo del pacer e la fascia colorata il suo intorno (±0.015 Hz). Un picco sulla linea vuol dire che il cuore segue il respiro guidato. '
+          'Con circa 130 s la risoluzione dello spettro è di 0.008 Hz: la stessa distanza che separa due ritmi vicini. '
           'Per questo si misura la potenza nella fascia del pacer e non la posizione del picco.',
     ),
     (
       'Tabella dei gradini',
       'RMSSD e SDNN sono calcolati sul tratto analizzato. Al pacer è la potenza nella fascia del pacer. '
-          'La quota è la sua percentuale sulla potenza totale da 0,003 a 0,4 Hz. '
+          'La quota è la sua percentuale sulla potenza totale da 0.003 a 0.4 Hz. '
           'L\'asterisco segna un gradino in cui il respiro misurato non segue il pacer: non entra nella scelta del ritmo.',
     ),
     (
@@ -44,8 +44,8 @@ class NoteTab extends StatelessWidget {
     ),
     (
       'Spettrogramma',
-      'Il colore è la potenza (dal viola al giallo) tra 0,04 e 0,16 Hz e la linea tratteggiata è il ritmo del pacer in ogni gradino. '
-          'Finestre di 64 s sovrapposte al 90%: la risoluzione in frequenza è di 0,016 Hz, circa il doppio della distanza fra due ritmi vicini. '
+      'Il colore è la potenza (dal viola al giallo) tra 0.04 e 0.16 Hz e la linea tratteggiata è il ritmo del pacer in ogni gradino. '
+          'Finestre di 64 s sovrapposte al 90%: la risoluzione in frequenza è di 0.016 Hz, circa il doppio della distanza fra due ritmi vicini. '
           'Ai cambi di gradino la banda si sfuma per circa un minuto. Mostra se la potenza segue il pacer lungo la seduta e non separa i ritmi adiacenti.',
     ),
     (
@@ -116,9 +116,9 @@ class NoteTab extends StatelessWidget {
     (
       'Onde R, P e T',
       'Per le ampiezze di queste onde il consenso non dà intervalli di normalità ma soglie che fanno scattare una valutazione, definite su più derivazioni. '
-          'Ipertrofia sinistra: S in V1 più la R maggiore in V5 o V6 oltre 3,5 mV. Ipertrofia destra: R in V1 più la S maggiore in V5 o V6 oltre 10,5 mV. '
+          'Ipertrofia sinistra: S in V1 più la R maggiore in V5 o V6 oltre 3.5 mV. Ipertrofia destra: R in V1 più la S maggiore in V5 o V6 oltre 10.5 mV. '
           'Nell\'atleta il solo criterio di voltaggio è un reperto normale. '
-          'Per la P compare P ≥ 2,5 mm in II e aVF (ingrandimento atriale destro). '
+          'Per la P compare P ≥ 2.5 mm in II e aVF (ingrandimento atriale destro). '
           'Per la T: inversione di almeno 1 mm in due o più derivazioni contigue, escluse aVR, III e V1. '
           'La fascia registra una sola derivazione: queste soglie non si applicano e per R, P e T non è indicato nessun riferimento.',
     ),

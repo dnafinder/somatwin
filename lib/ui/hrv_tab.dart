@@ -909,7 +909,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
           if (r.peaks.length >= 3)
             _chart('Cicli sovrapposti e ampiezza', 'A sinistra i cicli dal picco di FC con la media; a destra l\'ampiezza picco-valle di ogni ciclo', 170, _RsaCyclesPainter(r), tt),
           if (lfOk)
-            _chart('Spettro (respiro guidato)', 'Il picco atteso cade a 0,1 Hz (6 atti/min)', 150, _SpectrumPainter(r, _cP), tt),
+            _chart('Spettro (respiro guidato)', 'Il picco atteso cade a 0.1 Hz (6 atti/min)', 150, _SpectrumPainter(r, _cP), tt),
         ])));
       }
     }
@@ -1069,7 +1069,7 @@ List<double> _ticks(double lo, double hi, int n) {
 
 String _tk(double v) {
   if (v == v.roundToDouble()) return v.round().toString();
-  return v.toStringAsFixed(v.abs() < 1 ? 2 : 1).replaceAll('.', ',');
+  return v.toStringAsFixed(v.abs() < 1 ? 2 : 1);
 }
 
 void _grid(Canvas c, _HP p, List<double> xs, List<double> ys, {String Function(double)? xf}) {
@@ -1219,7 +1219,7 @@ class _SpectrumPainter extends CustomPainter {
       canvas.drawRect(Rect.fromLTRB(p.px(b.$1), p.top, p.px(b.$2), p.bottom), Paint()..color = b.$3);
     }
     const xt = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5];
-    String xf(double x) => x.toStringAsFixed(1).replaceAll('.', ',');
+    String xf(double x) => x.toStringAsFixed(1);
     if (logY) {
       _grid(canvas, p, xt, const [], xf: xf);
       final g = Paint()
@@ -1227,7 +1227,7 @@ class _SpectrumPainter extends CustomPainter {
         ..strokeWidth = 0.6;
       for (var k = lo.ceil(); k <= hi.floor(); k++) {
         canvas.drawLine(Offset(p.left, p.py(k.toDouble())), Offset(p.right, p.py(k.toDouble())), g);
-        _hl(canvas, k >= 0 ? math.pow(10, k).round().toString() : '0,1', Offset(p.left - 4, p.py(k.toDouble())), right: true);
+        _hl(canvas, k >= 0 ? math.pow(10, k).round().toString() : '0.1', Offset(p.left - 4, p.py(k.toDouble())), right: true);
       }
     } else {
       _grid(canvas, p, xt, _ticks(0, p.y1, 3), xf: xf);

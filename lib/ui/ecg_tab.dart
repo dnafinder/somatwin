@@ -300,7 +300,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       ),
       const SizedBox(height: 4),
       Text(
-        'Spettro per gradino, frequenza in Hz. Linea: ritmo del pacer. Fascia: ±${kRisoBandaHz.toString().replaceAll('.', ',')} Hz.',
+        'Spettro per gradino, frequenza in Hz. Linea: ritmo del pacer. Fascia: ±${kRisoBandaHz.toString()} Hz.',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 12),
@@ -410,7 +410,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       ),
       const SizedBox(height: 4),
       Text(
-        'Colore: potenza tra 0,04 e 0,16 Hz. Tratteggio: ritmo del pacer.',
+        'Colore: potenza tra 0.04 e 0.16 Hz. Tratteggio: ritmo del pacer.',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 12),

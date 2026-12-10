@@ -35,11 +35,11 @@ class BioSchema {
   /// Atti completi che servono per coprire almeno [durataS] secondi: la sessione finisce a espirazione conclusa.
   int cicliPer(double durataS) => (durataS / cicloS - 1e-9).ceil();
 
-  static String _f(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1).replaceAll('.', ',');
+  static String _f(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
 
   /// "4-0-6-0 s · 6,0 atti/min".
   String get descrizione =>
-      '${_f(inS)}-${_f(pienoS)}-${_f(outS)}-${_f(vuotoS)} s · ${atti.toStringAsFixed(1).replaceAll('.', ',')} atti/min';
+      '${_f(inS)}-${_f(pienoS)}-${_f(outS)}-${_f(vuotoS)} s · ${atti.toStringAsFixed(1)} atti/min';
 
   /// Forma dello schema, solo descrittiva: da due tappe "a onda", con tre "triangolare",
   /// con quattro "quadrato" se uguali e "rettangolare" altrimenti. Simmetrico: nel triangolo
@@ -89,7 +89,7 @@ class BioSchema {
     final tot = k.durataS.ceil();
     final x = (k.trascorsoS.floor() + 1).clamp(1, tot).toInt();
     final intera = (k.durataS - k.durataS.roundToDouble()).abs() < 1e-9;
-    final n = intera ? '${k.durataS.round()}' : k.durataS.toStringAsFixed(1).replaceAll('.', ',');
+    final n = intera ? '${k.durataS.round()}' : k.durataS.toStringAsFixed(1);
     return '$x/$n';
   }
 

@@ -562,7 +562,7 @@ CgmAnalysis analyzeCgm(CgmSeries s) {
   if (w == null) {
     t0 = s.t.first;
     t1 = s.t.last + kCgmStep;
-    final d = ((t1 - t0) / 1440.0).toStringAsFixed(1).replaceAll('.', ',');
+    final d = ((t1 - t0) / 1440.0).toStringAsFixed(1);
     notes.add('Nessuna finestra di $kCgmMinDays giorni con copertura di almeno 95 %: analizzato tutto il record ($d giorni).');
   } else {
     t0 = w.$1;
@@ -1148,7 +1148,7 @@ String cgmGriZone(double gri) {
   return 'E';
 }
 
-String cgmFmt(double x, [int d = 1]) => x.toStringAsFixed(d).replaceAll('.', ',');
+String cgmFmt(double x, [int d = 1]) => x.toStringAsFixed(d);
 
 /// Segnalazioni: misure fuori dalle soglie del consenso internazionale
 /// (Battelino et al., 2019). Quelle soglie sono definite per le persone
@@ -1225,7 +1225,7 @@ List<String> cgmComments(CgmAnalysis a) {
   final nsp = v['Spike_n'], f = v['Spike_freq_die'], h = v['Spike_altezza_media'];
   if (nsp != null && f != null && h != null) {
     out.add('${cgmFmt(nsp, 0)} spike (aumenti di almeno 30 mg/dL in 90 minuti), ${cgmFmt(f)} al giorno, altezza media ${cgmFmt(h, 0)} mg/dL. '
-        'Nella coorte Levels (preprint, include prediabete) le mediane sono 4,0 al giorno e 43 mg/dL; non è un intervallo di riferimento.');
+        'Nella coorte Levels (preprint, include prediabete) le mediane sono 4.0 al giorno e 43 mg/dL; non è un intervallo di riferimento.');
   }
   out.add('Sono descrizioni dei dati del sensore, non una diagnosi né un\'indicazione terapeutica o alimentare.');
   return out;
