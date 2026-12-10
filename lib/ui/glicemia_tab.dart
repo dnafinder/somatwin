@@ -242,7 +242,8 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
 
   Widget _empty() {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
+        child: Padding(
         padding: const EdgeInsets.all(28),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text(
@@ -261,6 +262,7 @@ class _GlicemiaTabState extends State<GlicemiaTab> with AutomaticKeepAliveClient
           const SizedBox(height: 20),
           Text(_kGlucoseDisclaimer, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
         ]),
+      ),
       ),
     );
   }

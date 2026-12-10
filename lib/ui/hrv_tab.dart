@@ -544,7 +544,8 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
 
   Widget _empty(TextTheme tt) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
+        child: Padding(
         padding: const EdgeInsets.all(28),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text(
@@ -563,6 +564,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
           const SizedBox(height: 20),
           Text(_kHrvDisclaimer, textAlign: TextAlign.center, style: tt.bodySmall),
         ]),
+      ),
       ),
     );
   }
