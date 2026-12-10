@@ -11,6 +11,8 @@ const Color _cLunghi = Color(0xFF5AB0FF);
 const Color _cLinea = Color(0xFFD65DB1);
 const Color _cGrid = Color(0x339FB3C8);
 
+String _d1(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+
 /// Esito della frammentazione per una registrazione ECG lunga (circa 20 minuti, respiro libero).
 class FragView extends StatefulWidget {
   /// Intervalli RR in millisecondi, come ricavati dall'ECG.
@@ -112,8 +114,8 @@ class _FragViewState extends State<FragView> {
           Text('${a.rr.length} battiti · $nBad corretti', style: tt.bodySmall),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            _tile('PIP', '${fr.pip.toStringAsFixed(1)} %', 'IC 95 % ${fr.pipLo.toStringAsFixed(1)}-${fr.pipHi.toStringAsFixed(1)}\n${fr.inflessioni} su ${fr.punti} punti', tt),
-            _tile('PSS', '${fr.pss.toStringAsFixed(1)} %', 'incrementi in tratti corti\n${fr.segmenti} tratti', tt),
+            _tile('PIP', '${_d1(fr.pip)} %', 'IC 95 % ${_d1(fr.pipLo)}-${_d1(fr.pipHi)}\n${fr.inflessioni} su ${fr.punti} punti', tt),
+            _tile('PSS', '${_d1(fr.pss)} %', 'incrementi in tratti corti\n${fr.segmenti} tratti', tt),
           ]),
           _chart(
             'Lunghezza dei tratti',
