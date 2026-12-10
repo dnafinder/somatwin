@@ -4,6 +4,7 @@
 //  - incrementi D[i] = NN[i+1] - NN[i]; punto di inflessione i se D[i-1] * D[i] <= 0 (1 <= i <= n-2);
 //  - segmento = serie consecutiva di incrementi dello stesso segno, lunga k incrementi; corto se k < 3;
 //  - attorno a un battito corretto si escludono i punti tra il punto di inflessione precedente e il successivo;
+//  - IC di PIP: bootstrap a blocchi mobili di 100 punti (al massimo un quinto della serie), 2000 ripetizioni, generatore con seme fisso;
 //  - PAS (segmenti di alternanza) non è implementata: la definizione operativa non è univoca nelle fonti lette.
 
 class HrvFrag {
@@ -19,13 +20,17 @@ class HrvFrag {
   /// Percentuale di incrementi in segmenti corti (meno di 3 incrementi).
   final double pss;
 
-  /// Intervallo al 95 % di PIP con approssimazione binomiale: assume punti indipendenti, quindi è ottimistico.
+  /// Intervallo al 95 % di PIP con bootstrap a blocchi mobili (blocchi consecutivi di [lunghezzaBlocco] punti),
+  /// che tiene conto della dipendenza tra punti vicini. Senza IC richiesto coincidono con [pip].
   final double pipLo, pipHi;
+
+  /// Lunghezza dei blocchi usata per l'IC, in punti (0 se l'IC non è stato calcolato).
+  final int lunghezzaBlocco;
 
   /// Numero di segmenti per lunghezza: indici 0..6 = lunghezza 1..7, indice 7 = 8 o più.
   final List<int> istogramma;
   const HrvFrag(this.punti, this.inflessioni, this.segmenti, this.incrementi, this.pip, this.ials, this.pss, this.pipLo, this.pipHi,
-      this.istogramma);
+      this.istogramma, this.lunghezzaBlocco);
 }
 
 const int kFragMinBeats = 200;
@@ -33,7 +38,12 @@ const int kFragMinBeats = 200;
 /// Durata della registrazione ECG per la frammentazione, in secondi.
 const int kFragSecondi = 1200;
 
-HrvFrag? hrvFragmentation(List<double> nn, List<bool> bad) {
+/// Ripetizioni del bootstrap e lunghezza massima dei blocchi (punti).
+const int kFragBootstrap = 2000;
+const int kFragBlocco = 100;
+
+/// [ic]: calcola l'intervallo di PIP con il bootstrap (da disattivare per le finestre mobili).
+HrvFrag? hrvFragmentation(List<double> nn, List<bool> bad, {bool ic = true}) {
   final n = nn.length;
   if (n < kFragMinBeats || bad.length != n) return null;
   final d = [for (var i = 0; i < n - 1; i++) nn[i + 1] - nn[i]];
@@ -95,17 +105,41 @@ HrvFrag? hrvFragmentation(List<double> nn, List<bool> bad) {
   chiudi();
   if (segs == 0) return null;
   final p = infl / punti;
-  final se = _sqrt(p * (1 - p) / punti);
-  final lo = (p - 1.96 * se).clamp(0.0, 1.0).toDouble();
-  final hi = (p + 1.96 * se).clamp(0.0, 1.0).toDouble();
-  return HrvFrag(punti, infl, segs, incr, 100 * p, segs / incr, 100 * corti / incr, 100 * lo, 100 * hi, hist);
-}
+  var lo = p, hi = p, blocco = 0;
+  if (ic) {
+    // serie dei punti 1..n-2 (esclusi contati come non valutabili), somme cumulate per blocchi in O(1)
+    final m = n - 2;
+    final cv = List<int>.filled(m + 1, 0), ci = List<int>.filled(m + 1, 0);
+    for (var k = 0; k < m; k++) {
+      final i = k + 1;
+      cv[k + 1] = cv[k] + (ex[i] ? 0 : 1);
+      ci[k + 1] = ci[k] + ((!ex[i] && ip[i]) ? 1 : 0);
+    }
+    blocco = kFragBlocco < m ~/ 5 ? kFragBlocco : m ~/ 5;
+    if (blocco < 1) blocco = 1;
+    final nb = (m + blocco - 1) ~/ blocco;
+    final starts = m - blocco + 1;
+    var seed = 12345;
+    int next() {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed;
+    }
 
-double _sqrt(double x) {
-  if (x <= 0) return 0;
-  var g = x > 1 ? x : 1.0;
-  for (var i = 0; i < 40; i++) {
-    g = 0.5 * (g + x / g);
+    final stime = <double>[];
+    for (var r = 0; r < kFragBootstrap; r++) {
+      var sv = 0, si = 0;
+      for (var b = 0; b < nb; b++) {
+        final st = (next() >> 8) % starts;
+        sv += cv[st + blocco] - cv[st];
+        si += ci[st + blocco] - ci[st];
+      }
+      if (sv > 0) stime.add(si / sv);
+    }
+    if (stime.length >= 100) {
+      stime.sort();
+      lo = stime[((stime.length - 1) * 0.025).round()];
+      hi = stime[((stime.length - 1) * 0.975).round()];
+    }
   }
-  return g;
+  return HrvFrag(punti, infl, segs, incr, 100 * p, segs / incr, 100 * corti / incr, 100 * lo, 100 * hi, hist, blocco);
 }

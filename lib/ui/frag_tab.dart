@@ -55,7 +55,7 @@ class _FragViewState extends State<FragView> {
     final n = a.rr.length;
     if (n < 2 * _finestra) return out;
     for (var i0 = 0; i0 + _finestra <= n; i0 += _passo) {
-      final r = hrvFragmentation(a.rr.sublist(i0, i0 + _finestra), a.bad.sublist(i0, i0 + _finestra));
+      final r = hrvFragmentation(a.rr.sublist(i0, i0 + _finestra), a.bad.sublist(i0, i0 + _finestra), ic: false);
       if (r == null) continue;
       final tc = (a.t[i0] + a.t[i0 + _finestra - 1]) / 2 / 60.0;
       out.add((tc, r.pip));

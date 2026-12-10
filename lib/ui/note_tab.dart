@@ -176,7 +176,7 @@ class NoteTab extends StatelessWidget {
     (
       'Frammentazione',
       'Modalità della scheda ECG: registrazione con la fascia di circa 20 minuti a respiro libero (almeno 200 battiti validi), separata dal tonico e non inviata all\'HRV. Un punto di inflessione è un battito in cui la variazione dell\'intervallo cambia segno o si annulla. '
-          'PIP è la quota di punti di inflessione sul totale, con intervallo di confidenza al 95 % che assume i punti indipendenti e quindi è ottimistico. '
+          'PIP è la quota di punti di inflessione sul totale, con intervallo di confidenza al 95 % calcolato con il bootstrap a blocchi mobili (blocchi di 100 punti consecutivi, 2000 ripetizioni), che tiene conto del fatto che punti vicini non sono indipendenti. La lunghezza dei blocchi è una scelta di questa app: variazioni più lente di 100 battiti restano solo in parte coperte. '
           'I tratti sono sequenze di incrementi con lo stesso segno, corti se sotto 3 incrementi; PSS è la quota di incrementi che stanno in tratti corti. '
           'Gli intervalli corretti e quelli vicini sono esclusi. Il metodo è quello di Costa, Davis e Goldberger, Front Physiol 2017;8:255, doi 10.3389/fphys.2017.00255, '
           'descritto su registrazioni Holter di 24 ore: per i 5-20 minuti non esiste un riferimento pubblicato, quindi i valori sono descrittivi e non si confrontano con le tabelle di quel lavoro. '
