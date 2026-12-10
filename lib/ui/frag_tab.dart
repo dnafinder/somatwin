@@ -124,6 +124,13 @@ class _FragViewState extends State<FragView> {
             _SegPainter(pct, _cCorti, _cLunghi, cs.onSurface, _cGrid),
             tt,
           ),
+          _chart(
+            'Autocorrelazione delle inflessioni',
+            'Correlazione della serie dei punti di inflessione con sé stessa a 1-$kFragAcfRitardi battiti di distanza. Le linee tratteggiate sono ±1.96/√n, valide solo se i punti fossero indipendenti.',
+            170 * kLabelScale,
+            _AcfPainter(fr.acf, 1.96 / math.sqrt(fr.punti), _cLunghi, cs.onSurface, _cGrid),
+            tt,
+          ),
           if (_serie.length >= 2)
             _chart(
               'PIP nel tempo',
@@ -247,4 +254,52 @@ class _PipPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PipPainter o) => o.serie != serie || o.media != media;
+}
+
+class _AcfPainter extends CustomPainter {
+  final List<double> rho;
+  final double banda;
+  final Color barra, testo, grid;
+  const _AcfPainter(this.rho, this.banda, this.barra, this.testo, this.grid);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final left = 40.0 * kLabelScale, right = 6.0, top = 8.0, bottom = 22.0 * kLabelScale;
+    final w = size.width - left - right, h = size.height - top - bottom;
+    var mx = banda;
+    for (final v in rho) {
+      if (v.abs() > mx) mx = v.abs();
+    }
+    final lim = (mx * 1.15 * 20).ceil() / 20.0; // multiplo di 0.05
+    double py(double v) => top + h * (1 - (v + lim) / (2 * lim));
+    final gl = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    for (final v in [-lim, 0.0, lim]) {
+      canvas.drawLine(Offset(left, py(v)), Offset(left + w, py(v)), gl);
+      _testo(canvas, v.toStringAsFixed(2), Offset(left - 4, py(v)), testo, destra: true);
+    }
+    final dash = Paint()
+      ..color = testo.withAlpha(140)
+      ..strokeWidth = 1.2;
+    for (final sg in [-1.0, 1.0]) {
+      final y = py(sg * banda);
+      for (var x = left; x < left + w; x += 8) {
+        canvas.drawLine(Offset(x, y), Offset(math.min(x + 4, left + w), y), dash);
+      }
+    }
+    final n = rho.length;
+    final bw = w / n;
+    for (var k = 0; k < n; k++) {
+      final x = left + k * bw + bw * 0.2;
+      final y0 = py(0), y1 = py(rho[k]);
+      canvas.drawRect(Rect.fromLTRB(x, math.min(y0, y1), x + bw * 0.6, math.max(y0, y1)), Paint()..color = barra);
+      if ((k + 1) % 5 == 0 || k == 0) {
+        _testo(canvas, '${k + 1}', Offset(left + k * bw + bw / 2, top + h + 11 * kLabelScale), testo, centro: true);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AcfPainter o) => o.rho != rho || o.banda != banda;
 }

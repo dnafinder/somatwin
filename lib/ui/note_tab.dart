@@ -180,7 +180,7 @@ class NoteTab extends StatelessWidget {
           'I tratti sono sequenze di incrementi con lo stesso segno, corti se sotto 3 incrementi; PSS è la quota di incrementi che stanno in tratti corti. '
           'Gli intervalli corretti e quelli vicini sono esclusi. Il metodo è quello di Costa, Davis e Goldberger, Front Physiol 2017;8:255, doi 10.3389/fphys.2017.00255, '
           'descritto su registrazioni Holter di 24 ore: per i 5-20 minuti non esiste un riferimento pubblicato, quindi i valori sono descrittivi e non si confrontano con le tabelle di quel lavoro. '
-          'Un rumore bianco dà PIP intorno al 67 %. PAS e IALS non sono mostrati.',
+          'L\'autocorrelazione delle inflessioni è descrittiva: dice a quanti battiti di distanza i punti di inflessione si assomigliano. Le linee tratteggiate (±1.96/√n) valgono solo per punti indipendenti e non sono un test affidabile con variazioni lente. Non esiste un\'interpretazione validata di questo grafico. Un rumore bianco dà PIP intorno al 67 %. PAS e IALS non sono mostrati.',
     ),
     (
       'Confronto tonico e fasico',

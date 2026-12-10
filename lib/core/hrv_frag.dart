@@ -27,10 +27,14 @@ class HrvFrag {
   /// Lunghezza dei blocchi usata per l'IC, in punti (0 se l'IC non è stato calcolato).
   final int lunghezzaBlocco;
 
+  /// Autocorrelazione della serie 0/1 dei punti di inflessione ai ritardi 1..[kFragAcfRitardi] (indice 0 = ritardo 1).
+  /// Le coppie con un punto escluso non entrano; media e varianza sono quelle dei punti valutabili.
+  final List<double> acf;
+
   /// Numero di segmenti per lunghezza: indici 0..6 = lunghezza 1..7, indice 7 = 8 o più.
   final List<int> istogramma;
   const HrvFrag(this.punti, this.inflessioni, this.segmenti, this.incrementi, this.pip, this.ials, this.pss, this.pipLo, this.pipHi,
-      this.istogramma, this.lunghezzaBlocco);
+      this.istogramma, this.lunghezzaBlocco, this.acf);
 }
 
 const int kFragMinBeats = 200;
@@ -41,6 +45,9 @@ const int kFragSecondi = 1200;
 /// Ripetizioni del bootstrap e lunghezza massima dei blocchi (punti).
 const int kFragBootstrap = 2000;
 const int kFragBlocco = 100;
+
+/// Numero di ritardi dell'autocorrelogramma.
+const int kFragAcfRitardi = 30;
 
 /// [ic]: calcola l'intervallo di PIP con il bootstrap (da disattivare per le finestre mobili).
 HrvFrag? hrvFragmentation(List<double> nn, List<bool> bad, {bool ic = true}) {
@@ -105,6 +112,21 @@ HrvFrag? hrvFragmentation(List<double> nn, List<bool> bad, {bool ic = true}) {
   chiudi();
   if (segs == 0) return null;
   final p = infl / punti;
+  var den = 0.0;
+  for (var i = 1; i <= n - 2; i++) {
+    if (ex[i]) continue;
+    final e = (ip[i] ? 1.0 : 0.0) - p;
+    den += e * e;
+  }
+  final acf = <double>[];
+  for (var k = 1; k <= kFragAcfRitardi; k++) {
+    var num = 0.0;
+    for (var i = 1; i + k <= n - 2; i++) {
+      if (ex[i] || ex[i + k]) continue;
+      num += ((ip[i] ? 1.0 : 0.0) - p) * ((ip[i + k] ? 1.0 : 0.0) - p);
+    }
+    acf.add(den > 0 ? num / den : 0.0);
+  }
   var lo = p, hi = p, blocco = 0;
   if (ic) {
     // serie dei punti 1..n-2 (esclusi contati come non valutabili), somme cumulate per blocchi in O(1)
@@ -141,5 +163,5 @@ HrvFrag? hrvFragmentation(List<double> nn, List<bool> bad, {bool ic = true}) {
       hi = stime[((stime.length - 1) * 0.975).round()];
     }
   }
-  return HrvFrag(punti, infl, segs, incr, 100 * p, segs / incr, 100 * corti / incr, 100 * lo, 100 * hi, hist, blocco);
+  return HrvFrag(punti, infl, segs, incr, 100 * p, segs / incr, 100 * corti / incr, 100 * lo, 100 * hi, hist, blocco, acf);
 }
