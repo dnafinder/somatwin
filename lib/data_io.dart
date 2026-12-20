@@ -10,14 +10,15 @@ import 'storage.dart';
 const kBackupFormat = 'somatwin-backup';
 const kBackupVersion = 1;
 
-/// Backup completo (soggetti e storico) in JSON.
-String encodeBackup(List<Subject> subjects, List<Record> records, {DateTime? now}) {
+/// Backup completo (soggetti, misure, HRV, ECG, glicemia e schemi) in JSON.
+String encodeBackup(List<Subject> subjects, List<Record> records, {DateTime? now, Map<String, String> extras = const {}}) {
   return const JsonEncoder.withIndent('  ').convert({
     'format': kBackupFormat,
     'version': kBackupVersion,
     'exportedAt': (now ?? DateTime.now()).toIso8601String(),
     'subjects': [for (final s in subjects) s.toJson()],
     'records': [for (final r in records) r.toJson()],
+    if (extras.isNotEmpty) 'extras': extras,
   });
 }
 
@@ -44,7 +45,12 @@ Backup decodeBackup(String text) {
     final records = [
       for (final e in j['records'] as List<dynamic>) Record.fromJson(e as Map<String, dynamic>),
     ];
-    return Backup(subjects, records);
+    final x = j['extras'];
+    return Backup(subjects, records, {
+      if (x is Map<String, dynamic>)
+        for (final e in x.entries)
+          if (e.value is String) e.key: e.value as String,
+    });
   } catch (_) {
     throw const FormatException('Il backup è danneggiato: dati mancanti o non validi.');
   }

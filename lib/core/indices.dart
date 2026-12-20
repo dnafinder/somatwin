@@ -802,7 +802,8 @@ Report computeReport(Measurements m, Anamnesis an, AbsiTable absi) {
 
   // ---------------------------------------------------------------- Rischio ipertensione
   const gH = 'Rischio di ipertensione (Framingham)';
-  if (an.answered && !an.onAntihypertensives) {
+  final htNow = sbp >= 140 || dbp >= 90;
+  if (an.answered && !an.onAntihypertensives && !htNow) {
     final smoke = an.smoker ? 1.0 : 0.0;
     final php = an.parentsHypertensive.toDouble();
     final x = <double>[1, age.toDouble(), sex.toDouble(), bmic, sbp, dbp, smoke, php, age * dbp];
@@ -819,8 +820,8 @@ Report computeReport(Measurements m, Anamnesis an, AbsiTable absi) {
       add(gH, 'HT${y.toInt()}', 'Rischio a ${y.toInt()} ${y == 1.0 ? 'anno' : 'anni'}',
           _f(r, 2), unit: '%', sev: sev);
     }
-  } else if (an.answered && an.onAntihypertensives) {
-    notes.add('Rischio di ipertensione non calcolato: il modello e\' per soggetti non in terapia antipertensiva.');
+  } else if (an.answered && (an.onAntihypertensives || htNow)) {
+    notes.add('Rischio di ipertensione non calcolato: il modello e\' per soggetti senza ipertensione e non in terapia antipertensiva.');
   } else {
     notes.add('Rischio di ipertensione non calcolato: servono le domande anamnestiche facoltative.');
   }

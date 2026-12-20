@@ -95,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     try {
-      await shareTextFile(backupFileName(DateTime.now()), 'application/json', encodeBackup(b.subjects, b.records));
+      await shareTextFile(backupFileName(DateTime.now()), 'application/json', encodeBackup(b.subjects, b.records, extras: b.extras));
     } catch (e) {
       if (mounted) _say('Esportazione non riuscita: $e');
     }
@@ -121,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final done = await _storage.importBackup(b);
     await _reload();
     if (!mounted) return;
-    _say('Importati ${done.subjectsAdded} soggetti e ${done.recordsAdded} misure.');
+    _say('Importati ${done.subjectsAdded} soggetti, ${done.recordsAdded} misure e ${done.extrasAdded} serie di registrazioni.');
   }
 
   @override

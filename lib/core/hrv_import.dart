@@ -34,7 +34,7 @@ List<double>? hrvParseRr(String text) {
     final s = raw.trim().replaceAll(',', '.');
     if (s.isEmpty) continue;
     final v = double.tryParse(s);
-    if (v == null) return null;
+    if (v == null || !v.isFinite || v <= 0) return null;
     out.add(v);
   }
   return out;
@@ -78,6 +78,7 @@ class ZipEntry {
     if (bd.getUint32(_offset, Endian.little) != 0x04034b50) throw HrvImportException('Zip danneggiato (intestazione locale).');
     final n = bd.getUint16(_offset + 26, Endian.little), m = bd.getUint16(_offset + 28, Endian.little);
     final start = _offset + 30 + n + m;
+    if (start + compSize > _src.length || size > 50 << 20) throw HrvImportException('Zip danneggiato (dimensioni).');
     final raw = Uint8List.sublistView(_src, start, start + compSize);
     if (method == 0) return raw;
     if (method == 8) return inflate(raw, size);

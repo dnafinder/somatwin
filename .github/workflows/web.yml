@@ -39,6 +39,7 @@ jobs:
           cp ci/icons/favicon.png web/favicon.png
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
+      - run: flutter test
       - name: Compila il web con i dati della build
         run: |
           flutter build web --release --base-href "/${{ github.event.repository.name }}/" \

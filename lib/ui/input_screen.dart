@@ -151,6 +151,12 @@ class _InputScreenState extends State<InputScreen> {
       );
       return;
     }
+    if (_v('neck') >= _v('waist')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Il collo deve essere più stretto della vita.')),
+      );
+      return;
+    }
     final now = DateTime.now();
     final m = Measurements(
       sex: widget.subject.sex,

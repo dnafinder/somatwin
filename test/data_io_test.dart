@@ -140,6 +140,32 @@ void main() {
     });
   });
 
+  group('backup con registrazioni', () {
+    test('HRV, ECG e schemi tornano su un registro vuoto; un registro con dati propri non viene toccato', () async {
+      SharedPreferences.setMockInitialValues({'ecg_v1_a': '[1]', 'hrv_v2_a': '[2]', 'bio_schemi_v1': '[3]', 'ecg_v1_zzz': '[9]'});
+      final st = Storage();
+      await st.addSubject(a);
+      final all = await st.loadAll();
+      expect(all.extras.keys.toSet(), {'ecg_v1_a', 'hrv_v2_a', 'bio_schemi_v1'}); // zzz non e' di nessun soggetto
+      final back = decodeBackup(encodeBackup(all.subjects, all.records, extras: all.extras));
+
+      SharedPreferences.setMockInitialValues({'ecg_v1_a': 'mio'});
+      final fresh = Storage();
+      final plan = await fresh.importBackup(back, dryRun: true);
+      expect(plan.extrasAdded, 2); // ecg_v1_a esiste gia'; il soggetto a arriva con il backup
+      final done = await fresh.importBackup(back);
+      expect(done.extrasAdded, 2);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('ecg_v1_a'), 'mio');
+      expect(prefs.getString('hrv_v2_a'), '[2]');
+      expect(prefs.getString('bio_schemi_v1'), '[3]');
+    });
+    test('backup vecchio senza extras si legge', () {
+      final old = '{"format":"$kBackupFormat","version":$kBackupVersion,"subjects":[],"records":[]}';
+      expect(decodeBackup(old).extras, isEmpty);
+    });
+  });
+
   group('CSV', () {
     test('campi con virgola e virgolette', () {
       expect(csvField('abc'), 'abc');

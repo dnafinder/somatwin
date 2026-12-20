@@ -368,7 +368,12 @@ class _BioTabState extends State<BioTab> with AutomaticKeepAliveClientMixin {
     if (ris != null && rec != null && _sch != null) {
       final inizio = DateTime.now().subtract(Duration(seconds: rec.seconds.round()));
       final salvato = EcgSalvato(inizio, ris, bio: _sch!.nome);
-      _storage.addEcg(widget.subject.id, salvato).then((_) => _carica()).catchError((Object _) {});
+      _storage.addEcg(widget.subject.id, salvato).then((_) => _carica()).catchError((Object _) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Salvataggio non riuscito: il risultato resta solo su questo schermo.')));
+        }
+      });
     }
   }
 

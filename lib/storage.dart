@@ -74,7 +74,11 @@ class Record {
 class Backup {
   final List<Subject> subjects;
   final List<Record> records;
-  const Backup(this.subjects, this.records);
+
+  /// Registrazioni per soggetto (HRV, ECG, glicemia) e schemi di biofeedback,
+  /// come testo grezzo delle chiavi di SharedPreferences. Mancano nei backup vecchi.
+  final Map<String, String> extras;
+  const Backup(this.subjects, this.records, [this.extras = const {}]);
 }
 
 /// Esito (o anteprima) di un'importazione.
@@ -83,9 +87,11 @@ class ImportSummary {
   final int subjectsSkipped;
   final int recordsAdded;
   final int recordsSkipped;
-  const ImportSummary(this.subjectsAdded, this.subjectsSkipped, this.recordsAdded, this.recordsSkipped);
+  final int extrasAdded;
+  const ImportSummary(this.subjectsAdded, this.subjectsSkipped, this.recordsAdded, this.recordsSkipped,
+      [this.extrasAdded = 0]);
 
-  bool get nothingToAdd => subjectsAdded == 0 && recordsAdded == 0;
+  bool get nothingToAdd => subjectsAdded == 0 && recordsAdded == 0 && extrasAdded == 0;
 }
 
 /// Registro e storico locali (solo sul dispositivo).
@@ -421,10 +427,21 @@ class Storage {
     await _save(list);
   }
 
+  /// Chiavi per soggetto che finiscono nel backup, oltre a misure e soggetti.
+  static const _extraPrefixes = ['cgm_v1_', 'hrv_v1_', 'hrv_v2_', 'hrv_hist_v1_', 'ecg_v1_'];
+  static const _bioKey = 'bio_schemi_v1';
+
   /// Tutto il registro, per il backup.
   Future<Backup> loadAll() async {
     await _migrate();
-    return Backup(await _loadSubjectsRaw(), await _loadRaw());
+    final subjects = await _loadSubjectsRaw();
+    final prefs = await SharedPreferences.getInstance();
+    final extras = <String, String>{};
+    for (final k in [for (final s in subjects) for (final p in _extraPrefixes) '$p${s.id}', _bioKey]) {
+      final v = prefs.getString(k);
+      if (v != null) extras[k] = v;
+    }
+    return Backup(subjects, await _loadRaw(), extras);
   }
 
   /// Unisce un backup al registro. Si riconosce tutto dall'id: un soggetto o
@@ -454,11 +471,22 @@ class Storage {
       records.add(r);
       recordsAdded++;
     }
+    // Le registrazioni si aggiungono solo dove manca la chiave e il soggetto esiste.
+    final prefs = await SharedPreferences.getInstance();
+    final extrasNew = {
+      for (final e in b.extras.entries)
+        if (!prefs.containsKey(e.key) &&
+            (e.key == _bioKey || _extraPrefixes.any((p) => e.key.startsWith(p) && subjectIds.contains(e.key.substring(p.length)))))
+          e.key: e.value,
+    };
     if (!dryRun) {
       await _saveSubjects(subjects);
       await _save(records);
+      for (final e in extrasNew.entries) {
+        await prefs.setString(e.key, e.value);
+      }
     }
-    return ImportSummary(subjectsAdded, subjectsSkipped, recordsAdded, recordsSkipped);
+    return ImportSummary(subjectsAdded, subjectsSkipped, recordsAdded, recordsSkipped, extrasNew.length);
   }
 }
 

@@ -122,6 +122,11 @@ jobs:
           cat "$k"
           grep -n "BLUETOOTH\|VIBRATE" "$m"
           grep -n "minSdk\|compileSdk" "$f"
+          # Se un sed non ha trovato il testo, la build deve fallire invece di uscire senza permessi o SDK giusti.
+          grep -q 'BLUETOOTH_SCAN' "$m"
+          grep -q 'minSdk = 26\|minSdkVersion 26' "$f"
+          grep -q 'compileSdk = 37\|compileSdkVersion 37' "$f"
+          grep -q 'somatwin/vibra' "$k"
       - name: Rimuovi il test d'esempio generato da flutter create
         run: rm -f test/widget_test.dart
       - name: Chiave di firma fissa (per poter aggiornare l'app senza disinstallarla)

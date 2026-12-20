@@ -125,6 +125,11 @@ void main() {
       expect(one.single.rr, [800.0, 810.0, 790.0]);
       expect(one.single.start, DateTime(2026, 12, 3, 9, 30, 0));
     });
+    test('righe non valide: nan, infinito, zero e negativi respingono il file', () {
+      for (final bad in ['nan', 'Infinity', '0', '-800']) {
+        expect(hrvParseRr('800\n$bad\n810'), isNull, reason: bad);
+      }
+    });
     test('file non valido', () {
       expect(() => hrvReadExport(Uint8List.fromList(utf8.encode('non sono RR'))), throwsA(isA<HrvImportException>()));
       expect(() => hrvReadExport(Uint8List.fromList([0x50, 0x4B, 1, 2, 3, 4, 5])), throwsA(isA<HrvImportException>()));

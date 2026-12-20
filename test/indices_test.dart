@@ -61,6 +61,22 @@ void main() {
         expect(r.byKey('HT$y')!.severity, risk > ideal ? Severity.alert : Severity.ok);
       }
     });
+    // Valori ricalcolati fuori dall'app con i coefficienti di Parikh 2008 (regressione: fissano l'ordine dei coefficienti).
+    test('rischio ipertensione: valori numerici', () {
+      expect(r.values['HT1'], closeTo(8.2927, 1e-3));
+      expect(r.values['HT2'], closeTo(17.3725, 1e-3));
+      expect(r.values['HT4'], closeTo(34.3379, 1e-3));
+      expect(r.values['HTREF4'], closeTo(3.8885, 1e-3));
+    });
+    test('rischio ipertensione: non calcolato se gia\' iperteso alla misura', () {
+      final hi = Measurements(
+        sex: m.sex, birthDate: m.birthDate, takenOn: m.takenOn, weight: m.weight, height: m.height,
+        waist: m.waist, hip: m.hip, wrist: m.wrist, neck: m.neck, calf: m.calf, sbp: 150, dbp: 95, hr: m.hr,
+      );
+      final rr = computeReport(hi, const Anamnesis(answered: true), absi);
+      expect(rr.values.containsKey('HT4'), isFalse);
+      expect(rr.notes.any((n) => n.contains('Rischio di ipertensione non calcolato')), isTrue);
+    });
     final gold = <String, double>{
       'BMI': 28.7308,
       'BMI_CLASSIC': 29.0688,

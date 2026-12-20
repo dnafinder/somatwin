@@ -585,7 +585,12 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         _appenaSalvata = true;
         await _carica();
         widget.onSalvato?.call();
-      }).catchError((Object _) {});
+      }).catchError((Object _) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Salvataggio non riuscito: il risultato resta solo su questo schermo.')));
+        }
+      });
     }
   }
 
