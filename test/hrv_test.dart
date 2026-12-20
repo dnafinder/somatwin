@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:digital_twin/core/hrv.dart';
@@ -26,6 +27,15 @@ void _close(String name, double got, double exp, [double rel = 1e-6]) {
 }
 
 void main() {
+  test('bimodalità: sinusoide sopra soglia, gaussiana sotto, serie corta nulla', () {
+    final sin = [for (var i = 0; i < 300; i++) 1000 + 100 * math.sin(2 * math.pi * i / 10)];
+    final rnd = math.Random(7);
+    final gau = [for (var i = 0; i < 2000; i++) 1000 + 50 * (List.generate(12, (_) => rnd.nextDouble()).reduce((a, b) => a + b) - 6)];
+    expect(hrvBimodalita(sin)!, greaterThan(kBimodSoglia));
+    expect(hrvBimodalita(gau)!, lessThan(0.45));
+    expect(hrvBimodalita([1, 2, 3]), isNull);
+    expect(hrvBimodalita(List.filled(20, 800.0)), isNull);
+  });
   final t = analyzeHrv(kGoldTonRr)!;
   final p = analyzeHrv(kGoldFasRr)!;
 

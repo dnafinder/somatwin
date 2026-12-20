@@ -21,9 +21,10 @@ const Color _cPd = Color(0x6ED65DB1);
 const Color _cRed = Color(0xFFD9534F);
 const Color _cGrid = Color(0x339FB3C8);
 const Color _cLine = Color(0xFF9FB3C8);
-const Color _cVlf = Color(0x333E8EDE);
-const Color _cLfB = Color(0x333CB043);
-const Color _cHfB = Color(0x33F28C28);
+// stesse tinte degli istogrammi di potenza per banda, con trasparenza sufficiente a lasciar leggere la curva
+const Color _cVlf = Color(0x993E8EDE);
+const Color _cLfB = Color(0x993CB043);
+const Color _cHfB = Color(0x99F28C28);
 
 const String _kHrvDisclaimer =
     'Misure descrittive della variabilità del battito. Non sono una diagnosi e non valutano malattie cardiache: '
@@ -813,6 +814,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       if (voss != null) _vossTable(voss, 'tempo', tt),
       _chart('Distribuzione degli RR', 'Densità, boxplot (mediana arancione, media bianca) e battiti singoli', 210 * kLabelScale,
           _RainPainter(r.rr, null, la: role, ca: tonic ? _cT : _cP, stats: true), tt),
+      _bimodalita(r.rr, tonic, tt),
       _chart('Tacogramma', 'Intervalli RR nel tempo; in rosso i battiti corretti (valore originale)', 160, _TachoPainter(r), tt),
       if (r.durata >= 40) _chart('Andamento nel tempo', 'RMSSD (magenta, asse a sinistra) e FC (blu, asse a destra) su finestra mobile', 160, _TrendPainter(r), tt),
       _rowsTable('Prima e seconda metà', _rows(r, _meta, role), tt),
@@ -924,6 +926,21 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       }
     }
     return children;
+  }
+
+  /// Verifica di bimodalità della distribuzione degli RR (coefficiente di Sarle).
+  Widget _bimodalita(List<double> rr, bool tonic, TextTheme tt) {
+    final bc = hrvBimodalita(rr);
+    if (bc == null) return const SizedBox.shrink();
+    final bi = bc > kBimodSoglia;
+    final txt = 'Bimodalità: coefficiente ${hrvFx(bc, 2)} (soglia ${hrvFx(kBimodSoglia, 2)}; gaussiana 0.33, oscillazione sinusoidale 0.67). '
+        '${bi ? 'Distribuzione a due picchi' : 'Distribuzione a un picco'}'
+        '${bi && !tonic ? ', tipica di un\'oscillazione respiratoria ampia al ritmo guidato' : ''}. '
+        'Indicativo: i battiti consecutivi non sono indipendenti.';
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 4),
+      child: Text(txt, style: tt.bodySmall?.copyWith(fontWeight: bi ? FontWeight.w600 : null)),
+    );
   }
 
   Widget _vossTable(VossResult v, String group, TextTheme tt) {
@@ -1249,7 +1266,8 @@ class _SpectrumPainter extends CustomPainter {
         ys.add(logY ? math.log(math.max(r.p[i], 1e-9)) / math.ln10 : r.p[i]);
       }
     }
-    _polyline(canvas, p, xs, ys, color, width: 1.6);
+    _polyline(canvas, p, xs, ys, const Color(0xCCFFFFFF), width: 3.6); // alone chiaro: la curva resta leggibile sulle fasce
+    _polyline(canvas, p, xs, ys, color, width: 1.8);
     _hl(canvas, vlfBad ? 'n.v.' : 'VLF', Offset(p.px(0.02), p.top + 8), center: true);
     _hl(canvas, 'LF', Offset(p.px(0.095), p.top + 8), center: true);
     _hl(canvas, 'HF', Offset(p.px(0.275), p.top + 8), center: true);

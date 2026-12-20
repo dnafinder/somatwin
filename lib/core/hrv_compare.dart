@@ -3,6 +3,38 @@ import 'dart:math' as math;
 import 'hrv.dart';
 import 'hrv_voss_ref.dart';
 
+/// Soglia del coefficiente di bimodalità di Sarle (5/9): sopra, la distribuzione è compatibile con due picchi.
+const double kBimodSoglia = 5 / 9;
+
+/// Coefficiente di bimodalità di Sarle con asimmetria e curtosi corrette per il campione:
+/// BC = (g1² + 1) / (G2 + 3(n-1)² / ((n-2)(n-3))). Una gaussiana dà 0.33, un'oscillazione sinusoidale 0.67.
+/// Null con meno di 8 valori o senza variabilità. Indicativo: i battiti non sono indipendenti.
+double? hrvBimodalita(List<double> x) {
+  final n = x.length;
+  if (n < 8) return null;
+  var m = 0.0;
+  for (final v in x) {
+    m += v;
+  }
+  m /= n;
+  var s2 = 0.0;
+  for (final v in x) {
+    s2 += (v - m) * (v - m);
+  }
+  s2 /= n - 1;
+  if (!(s2 > 0)) return null;
+  final sd = math.sqrt(s2);
+  var z3 = 0.0, z4 = 0.0;
+  for (final v in x) {
+    final z = (v - m) / sd;
+    z3 += z * z * z;
+    z4 += z * z * z * z;
+  }
+  final g1 = n / ((n - 1) * (n - 2)) * z3;
+  final den = n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * z4;
+  return (g1 * g1 + 1) / den;
+}
+
 /// Confronto tonico-fasico, classe della FC a riposo e riferimento Voss 2015.
 /// Porta in Dart hrv_tf.py, hrv_voss.py e le tabelle di hrv_referto.py della skill hrv-tonico-fasico.
 
