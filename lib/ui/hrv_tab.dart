@@ -937,7 +937,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
         if (lfOk)
           _chart('Potenza per banda', 'ms² e quota sulla potenza totale; la VLF vale da 300 s', 150,
               _BandsPainter(hrvBandPercent(r), ok('VLF_ms2') ? r.m['VLF_ms2'] : null, r.m['LF_ms2']!, r.m['HF_ms2']!), tt),
-        if (lfOk && ok('LF_nu_%') && ok('HF_nu_%') && ok('LF/HF'))
+        if (tonic && lfOk && ok('LF_nu_%') && ok('HF_nu_%') && ok('LF/HF'))
           _chart('Equilibrio LF e HF', 'LF e HF normalizzate (LF + HF = 100 %); a destra il rapporto LF/HF', 64,
               _BalancePainter(r.m['LF_nu_%']!, r.m['HF_nu_%']!, r.m['LF/HF']!), tt),
         if (_sg(r) != null)
@@ -963,7 +963,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       pt.add(_tile('Asimmetria AS2', '${hrvFx(as.$2, 1)} %', 'Guzik', tt));
     }
     children.add(_card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Poincaré ed entropia', style: tt.titleSmall),
+      Text('Poincaré, entropia e DFA', style: tt.titleSmall),
       const SizedBox(height: 8),
       _tiles(pt),
       _rowsTable('', prows, tt),
@@ -976,6 +976,13 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
           350,
           _poinPainter(r, tonic ? _cT : _cP, tonic ? _cTd : _cPd, ok('SD2')),
           tt),
+      if (r.rr.length >= 128)
+        _chart(
+            'Analisi di fluttuazione (DFA)',
+            'F(n) in scala log-log con le rette di α1 (4–16 battiti) e α2 (16–64), scale del referto${r.rr.length < 1000 ? '; sotto i 1000 battiti sono indicative' : ''}',
+            200,
+            _DfaPainter(r.rr, tonic ? _cT : _cP),
+            tt),
     ])));
 
     // 4 - dinamica non lineare (Voss, solo tonico)
@@ -992,8 +999,6 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
           if (r.peaks.length >= 2) _chart('Cicli respiratori', 'Frequenza cardiaca ricostruita; triangoli ai massimi di ogni ciclo', 170, _RsaPainter(r), tt),
           if (r.peaks.length >= 3)
             _chart('Cicli sovrapposti e ampiezza', 'A sinistra i cicli dal picco di FC con la media; a destra l\'ampiezza picco-valle di ogni ciclo', 170, _RsaCyclesPainter(r), tt),
-          if (lfOk)
-            _chart('Spettro (respiro guidato)', 'Il picco atteso cade a 0.1 Hz (6 atti/min)', 150, _SpectrumPainter(r, _cP), tt),
         ])));
       }
     }
@@ -1291,6 +1296,50 @@ class _TrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TrendPainter old) => old.r != r;
+}
+
+/// Funzione di fluttuazione della DFA in scala log-log con le rette di α1 e α2 (scale della pipeline del referto).
+class _DfaPainter extends CustomPainter {
+  final List<double> rr;
+  final Color color;
+  _DfaPainter(this.rr, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s1 = hrvDfaScale(4, 16), s2 = hrvDfaScale(16, 64);
+    final all = hrvDfaF(rr, {...s1, ...s2}.toList()..sort());
+    if (all.n.length < 3) return;
+    double l10(num v) => math.log(v.toDouble()) / math.ln10;
+    final xs = [for (final n in all.n) l10(n)], ys = [for (final f in all.f) l10(f)];
+    final x0 = xs.first - 0.05, x1 = xs.last + 0.05;
+    final lo = ys.reduce(math.min), hi = ys.reduce(math.max);
+    final pad = math.max(0.05, (hi - lo) * 0.1);
+    final p = _HP(size, x0, x1, lo - pad, hi + pad);
+    if (!p.ok) return;
+    _grid(canvas, p, _ticks(x0, x1, 5), _ticks(p.y0, p.y1, 4));
+    final dot = Paint()..color = color;
+    for (var i = 0; i < xs.length; i++) {
+      canvas.drawCircle(Offset(p.px(xs[i]), p.py(ys[i])), 3, dot);
+    }
+    var riga = 0;
+    void retta(List<int> scale, Color col, String nome) {
+      final c = hrvDfaF(rr, scale);
+      final fit = hrvDfaRetta(c);
+      if (fit.isEmpty) return;
+      final a = l10(c.n.first), b = l10(c.n.last);
+      double y(double lx) => (fit[0] * lx * math.ln10 + fit[1]) / math.ln10;
+      _polyline(canvas, p, [a, b], [y(a), y(b)], col, width: 2);
+      _hl(canvas, '$nome = ${fit[0].toStringAsFixed(2)}', Offset(p.left + 8, p.top + 10 + 14 * kLabelScale * riga), color: col);
+      riga++;
+    }
+
+    retta(s1, _cRed, 'α1');
+    retta(s2, const Color(0xFFF28C28), 'α2');
+    _hl(canvas, 'log10 n (battiti) · asse verticale log10 F(n)', Offset(p.left + p.w / 2, size.height - 3 * kLabelScale), center: true);
+  }
+
+  @override
+  bool shouldRepaint(covariant _DfaPainter old) => old.rr != rr || old.color != color;
 }
 
 class _SpectrumPainter extends CustomPainter {

@@ -27,6 +27,19 @@ void _close(String name, double got, double exp, [double rel = 1e-6]) {
 }
 
 void main() {
+  test('DFA: scale del referto e retta di F(n)', () {
+    final sc = hrvDfaScale(4, 16);
+    expect(sc.first, 4);
+    expect(sc.last, 16);
+    final rnd = math.Random(7);
+    final rr = [for (var i = 0; i < 1500; i++) 900 + 40 * (rnd.nextDouble() - 0.5)];
+    final fit = hrvDfaRetta(hrvDfaF(rr, sc));
+    expect(fit.length, 2);
+    expect(fit[0], closeTo(hrvDfa(rr, 4, 16), 1e-12));
+    expect(fit[0], closeTo(0.5, 0.2));
+    expect(hrvDfaRetta(hrvDfaF(rr.sublist(0, 6), sc)), isEmpty);
+  });
+
   test('menu sessioni: ultime 5, più la selezionata se più vecchia', () {
     expect(hrvRecenti(3, 1), [2, 1, 0]);
     expect(hrvRecenti(8, 7), [7, 6, 5, 4, 3]);

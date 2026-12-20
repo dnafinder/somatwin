@@ -31,22 +31,22 @@ class NoteTab extends StatelessWidget {
     ),
     (
       'Tabella dei gradini',
-      'RMSSD e SDNN sono calcolati sul tratto analizzato. Al pacer è la potenza nella fascia del pacer. '
+      'Al pacer è la potenza nella fascia del pacer, calcolata sul tratto analizzato. '
           'La quota è la sua percentuale sulla potenza totale da 0.003 a 0.4 Hz. '
           'L\'asterisco segna un gradino in cui il respiro misurato non segue il pacer: non entra nella scelta del ritmo.',
     ),
     (
-      'Poincaré',
-      'Ogni intervallo RR contro il successivo (ms), con gli stessi assi in tutte le tessere. L\'ellisse è a una deviazione standard: '
-          'SD1 misura la variabilità da un battito al successivo e SD2 quella lungo la diagonale. '
-          'Con un respiro lento e regolare la nuvola si dispone a ellisse e cresce con l\'ampiezza dell\'oscillazione. '
-          'Dice poco di più di RMSSD e SDNN: serve per vedere la forma.',
+      'Incertezza e ritmi compatibili',
+      'Per ogni gradino si ricampionano con ripetizione i cicli respiratori (2000 volte) e si ricalcola il punteggio: ampiezza picco-valle e varianza della frequenza cardiaca nel ciclo, '
+          'ciascuna rapportata al massimo tra i gradini. La varianza per ciclo sta al posto della potenza LF, che si calcola solo su tutto il tratto: il criterio è vicino a quello della scelta del candidato, non identico. '
+          'La colonna «massimo» è la quota dei ricampionamenti in cui il ritmo ha il punteggio più alto; sono compatibili i ritmi con almeno il 5%. '
+          'Con 10-14 cicli per gradino l\'insieme è in genere largo: dice quali ritmi la seduta non riesce a distinguere dal migliore. L\'intervallo al 95% è sull\'ampiezza media dei cicli.',
     ),
     (
-      'Spettrogramma',
-      'Il colore è la potenza (dal viola al giallo) tra 0.04 e 0.16 Hz e la linea tratteggiata è il ritmo del pacer in ogni gradino. '
-          'Finestre di 64 s sovrapposte al 90%: la risoluzione in frequenza è di 0.016 Hz, circa il doppio della distanza fra due ritmi vicini. '
-          'Ai cambi di gradino la banda si sfuma per circa un minuto. Mostra se la potenza segue il pacer lungo la seduta e non separa i ritmi adiacenti.',
+      'Confronto tra sedute',
+      'Elenca le sedute con il candidato e i ritmi compatibili di ciascuna. Sotto 8 sedute complete (con tutti e cinque i gradini utilizzabili) mostra i ritmi compatibili in tutte. '
+          'Da 8 sedute ricampiona le sedute: per ognuna il punteggio di ogni ritmo è rapportato al suo massimo, si media, e restano compatibili i ritmi la cui differenza dal migliore ha un intervallo al 95% che contiene lo zero. '
+          'Le sedute della stessa persona non sono indipendenti in senso stretto: è una stima, non una misura.',
     ),
     (
       'Limiti',
@@ -150,6 +150,11 @@ class NoteTab extends StatelessWidget {
       'Spettro',
       'Spettro con il metodo di Welch su tacogramma ricampionato a 4 Hz (spline cubica). '
           'Le bande sono VLF, LF e HF; la VLF vale da 300 s. LF e HF normalizzate sono rapportate alla loro somma.',
+    ),
+    (
+      'DFA',
+      'Il grafico mostra la funzione di fluttuazione F(n) in scala log-log, con le rette il cui coefficiente è α1 (scale da 4 a 16 battiti) e α2 (da 16 a 64), sulle 12 scale della pipeline del referto. '
+          'Serve a vedere se i punti stanno su una retta: con 300 battiti α2 poggia su poche finestre non sovrapposte e va letta come indicativa.',
     ),
     (
       'Respirazione e aritmia sinusale',

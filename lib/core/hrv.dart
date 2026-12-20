@@ -323,8 +323,15 @@ double hrvSampEn(List<double> x, {int m = 2, double rFrac = 0.2}) {
   return a > 0 && b > 0 ? -math.log(a / b) : double.nan;
 }
 
-/// Pendenza log-log della funzione di fluttuazione (DFA), con le scale date.
-double _dfaSlope(List<double> rr, List<int> ns) {
+/// Funzione di fluttuazione F(n) della DFA: le scale con F positiva e finita e i valori.
+class HrvDfaF {
+  final List<int> n;
+  final List<double> f;
+  const HrvDfaF(this.n, this.f);
+}
+
+/// F(n) della DFA alle scale [ns], finestre non sovrapposte, tendenza lineare in ogni finestra.
+HrvDfaF hrvDfaF(List<double> rr, List<int> ns) {
   final mu = _mean(rr);
   final y = List<double>.filled(rr.length, 0);
   var acc = 0.0;
@@ -332,7 +339,7 @@ double _dfaSlope(List<double> rr, List<int> ns) {
     acc += rr[i] - mu;
     y[i] = acc;
   }
-  final lx = <double>[], ly = <double>[];
+  final no = <int>[], fo = <double>[];
   for (final n in ns) {
     final k = y.length ~/ n;
     if (k < 1) continue;
@@ -362,30 +369,46 @@ double _dfaSlope(List<double> rr, List<int> ns) {
     }
     final f = math.sqrt(tot / k);
     if (f > 0 && f.isFinite) {
-      lx.add(math.log(n.toDouble()));
-      ly.add(math.log(f));
+      no.add(n);
+      fo.add(f);
     }
   }
-  if (lx.length < 3) return double.nan;
+  return HrvDfaF(no, fo);
+}
+
+/// Retta ln F = pendenza * ln n + intercetta sui punti di [c]: [pendenza, intercetta]; vuota con meno di tre scale.
+List<double> hrvDfaRetta(HrvDfaF c) {
+  if (c.n.length < 3) return const [];
+  final lx = [for (final n in c.n) math.log(n.toDouble())];
+  final ly = [for (final f in c.f) math.log(f)];
   final mx = _mean(lx), my = _mean(ly);
   var sxy = 0.0, sxx = 0.0;
   for (var i = 0; i < lx.length; i++) {
     sxy += (lx[i] - mx) * (ly[i] - my);
     sxx += (lx[i] - mx) * (lx[i] - mx);
   }
-  return sxy / sxx;
+  final sl = sxy / sxx;
+  return [sl, my - sl * mx];
 }
 
-/// DFA della pipeline del referto: 12 scale distribuite in scala logaritmica, finestre non sovrapposte.
-double hrvDfa(List<double> rr, int lo, int hi) {
+/// Pendenza log-log della funzione di fluttuazione (DFA), con le scale date.
+double _dfaSlope(List<double> rr, List<int> ns) {
+  final r = hrvDfaRetta(hrvDfaF(rr, ns));
+  return r.isEmpty ? double.nan : r[0];
+}
+
+/// Le 12 scale della DFA del referto, distribuite in scala logaritmica tra [lo] e [hi].
+List<int> hrvDfaScale(int lo, int hi) {
   final set = <int>{};
   for (var i = 0; i < 12; i++) {
     final e = math.log(lo.toDouble()) / math.ln10 + (math.log(hi.toDouble()) / math.ln10 - math.log(lo.toDouble()) / math.ln10) * i / 11;
     set.add(_roundHalfEven(math.pow(10, e).toDouble()));
   }
-  final ns = set.toList()..sort();
-  return _dfaSlope(rr, ns);
+  return set.toList()..sort();
 }
+
+/// DFA della pipeline del referto: 12 scale distribuite in scala logaritmica, finestre non sovrapposte.
+double hrvDfa(List<double> rr, int lo, int hi) => _dfaSlope(rr, hrvDfaScale(lo, hi));
 
 int _roundHalfEven(double v) {
   final f = v.floor();

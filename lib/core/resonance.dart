@@ -6,6 +6,8 @@
 /// e' il candidato.
 library;
 
+import 'dart:math' as math;
+
 import 'hrv.dart';
 
 /// Ritmi dei gradini, in atti al minuto, nell'ordine in cui si fanno.
@@ -366,4 +368,221 @@ RisoEsito? risoAnalizza(
     if (g.rsa! > bestRsa.rsa!) bestRsa = g;
   }
   return RisoEsito(out, inizi, best.atti, bestLf.atti, bestRsa.atti);
+}
+
+/// Misure di un ciclo respiratorio: ampiezza picco-valle della FC (bpm) e varianza della FC nel ciclo (bpm2),
+/// che sta al posto della potenza LF, calcolabile solo su tutto il tratto.
+class RisoCiclo {
+  final double amp;
+  final double varianza;
+  const RisoCiclo(this.amp, this.varianza);
+}
+
+/// Per ogni gradino di [det] i cicli compresi tra due picchi consecutivi della FC; vuoto per i gradini non validi.
+List<List<RisoCiclo>> risoCicliMisure(List<RisoDettaglio> det) {
+  final out = <List<RisoCiclo>>[];
+  for (final d in det) {
+    final h = d.valido ? analyzeHrv(d.rr) : null;
+    if (h == null) {
+      out.add(const []);
+      continue;
+    }
+    final hrx = h.hrx, pks = h.peaks;
+    final cs = <RisoCiclo>[];
+    for (var i = 0; i + 1 < pks.length; i++) {
+      int? tr;
+      for (final q in h.troughs) {
+        if (q > pks[i] && q < pks[i + 1]) {
+          tr = q;
+          break;
+        }
+      }
+      final n = pks[i + 1] - pks[i];
+      if (tr == null || n < 2) continue;
+      var s = 0.0;
+      for (var j = pks[i]; j < pks[i + 1]; j++) {
+        s += hrx[j];
+      }
+      final m = s / n;
+      var v = 0.0;
+      for (var j = pks[i]; j < pks[i + 1]; j++) {
+        v += (hrx[j] - m) * (hrx[j] - m);
+      }
+      cs.add(RisoCiclo((hrx[pks[i]] + hrx[pks[i + 1]]) / 2 - hrx[tr], v / (n - 1)));
+    }
+    out.add(cs);
+  }
+  return out;
+}
+
+/// Un ritmo e' compatibile con il massimo se, ricampionando i cicli, ne e' il massimo almeno in questa quota dei casi.
+const double kRisoSogliaMax = 0.05;
+
+/// Sedute di risonanza necessarie per stimare i ritmi compatibili ricampionando le sedute.
+const int kRisoSeduteMin = 8;
+
+const int kRisoRicampioni = 2000;
+
+double _perc(List<double> ordinati, double p) => ordinati[((ordinati.length - 1) * p).round()];
+
+/// Incertezza di una seduta: per ogni gradino valido e in linea con il pacer, ampiezza media dei cicli con il suo
+/// intervallo al 95% e probabilita' che quel ritmo abbia il punteggio piu' alto (somma di ampiezza e varianza,
+/// ciascuna rapportata al massimo tra i gradini, come il criterio della risonanza), ricampionando i cicli.
+class RisoIncertezza {
+  final List<double> atti;
+  final List<int> cicli;
+  final List<double> ampMedia;
+  final List<double> ampLo;
+  final List<double> ampHi;
+  final List<double> pMax;
+
+  /// Punteggio osservato di ogni ritmo, da 0 a 1.
+  final List<double> punteggio;
+
+  /// Ritmi con pMax non inferiore a [kRisoSogliaMax].
+  final List<double> compatibili;
+  const RisoIncertezza(this.atti, this.cicli, this.ampMedia, this.ampLo, this.ampHi, this.pMax, this.punteggio, this.compatibili);
+}
+
+/// Null se i gradini utilizzabili (almeno 4 cicli) sono meno di tre.
+RisoIncertezza? risoIncertezza(List<RisoDettaglio> det, {int ricampioni = kRisoRicampioni, int seed = 1}) {
+  final mis = risoCicliMisure(det);
+  final idx = [
+    for (var k = 0; k < det.length; k++)
+      if (det[k].valido && det[k].inLinea && mis[k].length >= 4) k
+  ];
+  final m = idx.length;
+  if (m < 3) return null;
+  final rnd = math.Random(seed);
+  final ampOss = List<double>.filled(m, 0), varOss = List<double>.filled(m, 0);
+  for (var i = 0; i < m; i++) {
+    final c = mis[idx[i]];
+    for (final x in c) {
+      ampOss[i] += x.amp / c.length;
+      varOss[i] += x.varianza / c.length;
+    }
+  }
+  final maxA = ampOss.reduce(math.max), maxV = varOss.reduce(math.max);
+  final punteggio = [for (var i = 0; i < m; i++) ((maxA > 0 ? ampOss[i] / maxA : 0.0) + (maxV > 0 ? varOss[i] / maxV : 0.0)) / 2];
+
+  final vittorie = List<int>.filled(m, 0);
+  final ampCampioni = [for (var i = 0; i < m; i++) <double>[]];
+  final a = List<double>.filled(m, 0), v = List<double>.filled(m, 0);
+  for (var b = 0; b < ricampioni; b++) {
+    for (var i = 0; i < m; i++) {
+      final c = mis[idx[i]];
+      var sa = 0.0, sv = 0.0;
+      for (var j = 0; j < c.length; j++) {
+        final x = c[rnd.nextInt(c.length)];
+        sa += x.amp;
+        sv += x.varianza;
+      }
+      a[i] = sa / c.length;
+      v[i] = sv / c.length;
+      ampCampioni[i].add(a[i]);
+    }
+    final ma = a.reduce(math.max), mv = v.reduce(math.max);
+    var best = 0;
+    var bs = -1.0;
+    for (var i = 0; i < m; i++) {
+      final s = (ma > 0 ? a[i] / ma : 0.0) + (mv > 0 ? v[i] / mv : 0.0);
+      if (s > bs) {
+        bs = s;
+        best = i;
+      }
+    }
+    vittorie[best]++;
+  }
+  final pMax = [for (final w in vittorie) w / ricampioni];
+  final lo = <double>[], hi = <double>[];
+  for (final c in ampCampioni) {
+    c.sort();
+    lo.add(_perc(c, 0.025));
+    hi.add(_perc(c, 0.975));
+  }
+  return RisoIncertezza(
+    [for (final k in idx) det[k].atti],
+    [for (final k in idx) mis[k].length],
+    ampOss,
+    lo,
+    hi,
+    pMax,
+    punteggio,
+    [for (var i = 0; i < m; i++) if (pMax[i] >= kRisoSogliaMax) det[idx[i]].atti],
+  );
+}
+
+/// Confronto tra le sedute di risonanza di una persona.
+class RisoConfronto {
+  /// Sedute con una stima (almeno tre gradini utilizzabili).
+  final int sedute;
+
+  /// Ritmi compatibili in tutte le sedute (intersezione degli insiemi di ogni seduta); vuoto se non ce n'e'.
+  final List<double> comuni;
+
+  /// Da [kRisoSeduteMin] sedute con tutti i gradini: ritmo con il punteggio medio piu' alto e ritmi la cui differenza
+  /// da quello, ricampionando le sedute, ha un intervallo al 95% che contiene lo zero. Null sotto la soglia.
+  final double? migliore;
+  final List<double>? compatibili;
+
+  /// Sedute usate per la stima ricampionando le sedute.
+  final int seduteComplete;
+  const RisoConfronto(this.sedute, this.comuni, this.migliore, this.compatibili, this.seduteComplete);
+}
+
+RisoConfronto risoConfronta(List<RisoIncertezza?> sedute, {int ricampioni = kRisoRicampioni, int seed = 1}) {
+  final ok = [for (final s in sedute) if (s != null) s];
+  Set<double>? comuni;
+  for (final s in ok) {
+    final c = s.compatibili.toSet();
+    comuni = comuni == null ? c : comuni.intersection(c);
+  }
+  final comuniOrd = (comuni ?? <double>{}).toList()..sort();
+
+  final complete = <List<double>>[];
+  for (final s in ok) {
+    final riga = <double>[];
+    for (final r in kRisoRitmi) {
+      final i = s.atti.indexOf(r);
+      if (i < 0) break;
+      riga.add(s.punteggio[i]);
+    }
+    if (riga.length == kRisoRitmi.length) complete.add(riga);
+  }
+  if (complete.length < kRisoSeduteMin) return RisoConfronto(ok.length, comuniOrd, null, null, complete.length);
+
+  final n = complete.length, r = kRisoRitmi.length;
+  final medie = List<double>.filled(r, 0);
+  for (final c in complete) {
+    for (var j = 0; j < r; j++) {
+      medie[j] += c[j] / n;
+    }
+  }
+  var best = 0;
+  for (var j = 1; j < r; j++) {
+    if (medie[j] > medie[best]) best = j;
+  }
+  final rnd = math.Random(seed);
+  final diff = [for (var j = 0; j < r; j++) <double>[]];
+  final mm = List<double>.filled(r, 0);
+  for (var b = 0; b < ricampioni; b++) {
+    for (var j = 0; j < r; j++) {
+      mm[j] = 0;
+    }
+    for (var i = 0; i < n; i++) {
+      final c = complete[rnd.nextInt(n)];
+      for (var j = 0; j < r; j++) {
+        mm[j] += c[j] / n;
+      }
+    }
+    for (var j = 0; j < r; j++) {
+      diff[j].add(mm[best] - mm[j]);
+    }
+  }
+  final compat = <double>[];
+  for (var j = 0; j < r; j++) {
+    diff[j].sort();
+    if (j == best || _perc(diff[j], 0.025) <= 0) compat.add(kRisoRitmi[j]);
+  }
+  return RisoConfronto(ok.length, comuniOrd, kRisoRitmi[best], compat, n);
 }

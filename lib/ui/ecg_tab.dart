@@ -21,7 +21,6 @@ import 'confirm.dart';
 import 'frag_tab.dart';
 import 'pacer_view.dart';
 import 'taco.dart';
-import 'viridis.dart';
 
 enum _Fase { riposo, cerca, collega, registra, fine }
 
@@ -54,7 +53,8 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
   final _storage = Storage();
   /// Dettaglio per gradino della risonanza, calcolato una volta per registrazione (l'analisi non e' leggera).
   final Expando<List<RisoDettaglio>> _detCache = Expando<List<RisoDettaglio>>();
-  final Expando<RisoSpettrogramma> _spgCache = Expando<RisoSpettrogramma>();
+  final Expando<RisoIncertezza> _incCache = Expando<RisoIncertezza>();
+  bool _confronto = false;
   final Expando<List<_RisoCicli>> _cicliCache = Expando<List<_RisoCicli>>();
   List<EcgSalvato> _salvate = [];
   EcgSalvato? _vista;
@@ -208,6 +208,9 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         ));
       }
     }
+    final det = (_detCache[rrMs] ??= risoDettaglio(rrMs, e));
+    final inc = det.any((d) => d.valido) ? (_incCache[det] ??= risoIncertezza(det)) : null;
+    if (inc != null) w.addAll(_risoCompatibili(inc, tt));
     w.addAll([
       const SizedBox(height: 8),
       Text('Tacogramma', style: tt.titleSmall),
@@ -246,12 +249,9 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         ),
       ));
     }
-    final det = (_detCache[rrMs] ??= risoDettaglio(rrMs, e));
     if (det.any((d) => d.valido)) {
       w.addAll(_risoDettaglio(det, e.migliore, tt, cs));
-      w.addAll(_risoPoincare(det, e.migliore, tt, cs));
-      final spg = (_spgCache[rrMs] ??= risoSpettrogramma(rrMs));
-      if (spg != null) w.addAll(_risoSpettrogramma(spg, e, tt, cs));
+      if (inc != null) w.addAll(_risoIntervalli(inc, tt, cs));
     }
     w.add(const SizedBox(height: 16));
     return w;
@@ -283,7 +283,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  /// Spettro, potenza al pacer, RMSSD e SDNN di ogni gradino.
+  /// Spettro, cicli e potenza al pacer di ogni gradino.
   List<Widget> _risoDettaglio(List<RisoDettaglio> det, double? migliore, TextTheme tt, ColorScheme cs) {
     String n(double? v, int d) => v == null ? '–' : v.toStringAsFixed(d);
     final fuori = det.any((d) => d.valido && !d.inLinea);
@@ -323,10 +323,10 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       ),
       const SizedBox(height: 8),
       _tabella(
-        const ['ritmo\natti/min', 'RMSSD\nms', 'SDNN\nms', 'al pacer\nms²', 'quota\n%'],
+        const ['ritmo\natti/min', 'al pacer\nms²', 'quota\n%'],
         [
           for (final d in det)
-            ['${n(d.atti, 1)}${d.valido && !d.inLinea ? ' *' : ''}', n(d.rmssd, 0), n(d.sdnn, 0), n(d.potPacer, 0), n(d.quotaPacer, 0)]
+            ['${n(d.atti, 1)}${d.valido && !d.inLinea ? ' *' : ''}', n(d.potPacer, 0), n(d.quotaPacer, 0)]
         ],
         [for (final d in det) migliore != null && d.atti == migliore],
         tt,
@@ -342,76 +342,102 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     ];
   }
 
-  /// Poincare di ogni gradino: RR contro RR successivo, stessi assi in tutte le tessere, ellisse a 1 SD.
-  List<Widget> _risoPoincare(List<RisoDettaglio> det, double? migliore, TextTheme tt, ColorScheme cs) {
-    final ok = [for (final d in det) if (d.valido && d.rr.length >= 30) d];
-    if (ok.isEmpty) return const [];
-    var lo = double.infinity, hi = double.negativeInfinity;
-    for (final d in ok) {
-      for (final v in d.rr) {
-        if (v < lo) lo = v;
-        if (v > hi) hi = v;
-      }
-    }
-    final pad = (hi - lo) * 0.08;
-    lo -= pad;
-    hi += pad;
-    String n(double? v) => v == null ? '–' : v.toStringAsFixed(0);
+  /// Ritmi compatibili con il massimo, ricampionando i cicli respiratori di ogni gradino.
+  List<Widget> _risoCompatibili(RisoIncertezza u, TextTheme tt) {
+    final cmin = u.cicli.fold<int>(u.cicli.first, (a, b) => a < b ? a : b);
+    final cmax = u.cicli.fold<int>(u.cicli.first, (a, b) => a > b ? a : b);
     return [
-      Text('Poincaré per gradino', style: tt.titleSmall),
+      const SizedBox(height: 8),
+      Text('Ritmi compatibili con il massimo: ${u.compatibili.map((x) => x.toStringAsFixed(1)).join(', ')} atti/min', style: tt.bodyMedium),
+      const SizedBox(height: 2),
+      Text(
+        'Ricampionando i cicli ($cmin–$cmax per gradino), ciascuno di questi ritmi risulta il massimo in almeno il ${(kRisoSogliaMax * 100).round()}% dei casi. '
+        'Il punteggio ricampionato usa ampiezza e varianza della FC per ciclo al posto della LF: è vicino al criterio, non identico.',
+        style: tt.bodySmall,
+      ),
+    ];
+  }
+
+  /// Ampiezza media dei cicli di ogni gradino con l'intervallo al 95% e la probabilita' di essere il massimo.
+  List<Widget> _risoIntervalli(RisoIncertezza u, TextTheme tt, ColorScheme cs) {
+    String n1(double v) => v.toStringAsFixed(1);
+    return [
+      Text('Incertezza per gradino', style: tt.titleSmall),
       const SizedBox(height: 4),
-      LayoutBuilder(builder: (context, c) {
-        const gap = 8.0;
-        final tile = (c.maxWidth - 2 * gap) / 3;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final d in ok)
-              SizedBox(
-                width: tile,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  SizedBox(
-                    width: tile,
-                    height: tile,
-                    child: CustomPaint(painter: _RisoPoincarePainter(d, lo, hi, cs.primary.withAlpha(150), cs.onSurface, cs.outlineVariant)),
-                  ),
-                  Text(
-                    '${d.atti.toStringAsFixed(1)} atti/min',
-                    style: tt.labelMedium?.copyWith(fontWeight: migliore != null && d.atti == migliore ? FontWeight.w700 : null),
-                  ),
-                  Text('SD1 ${n(d.sd1)} · SD2 ${n(d.sd2)}', style: tt.bodySmall),
-                ]),
-              ),
-          ],
-        );
-      }),
+      _tabella(
+        const ['ritmo\natti/min', 'cicli', 'ampiezza\nbpm', 'IC 95%\nbpm', 'massimo\n%'],
+        [
+          for (var i = 0; i < u.atti.length; i++)
+            [n1(u.atti[i]), '${u.cicli[i]}', n1(u.ampMedia[i]), '${n1(u.ampLo[i])}–${n1(u.ampHi[i])}', (u.pMax[i] * 100).toStringAsFixed(0)]
+        ],
+        [for (final a in u.atti) u.compatibili.contains(a)],
+        tt,
+        cs,
+      ),
       const SizedBox(height: 4),
       Text(
-        'RR contro RR successivo (ms), stessi assi. Ellisse a 1 SD.',
+        'Ampiezza media dei cicli con l\'intervallo al 95% (bootstrap sui cicli). Massimo: quota dei ricampionamenti in cui il ritmo ha il punteggio più alto. Evidenziati: ritmi compatibili.',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 12),
     ];
   }
 
-  /// Spettrogramma dell'intera seduta con il ritmo del pacer sovrapposto.
-  List<Widget> _risoSpettrogramma(RisoSpettrogramma g, RisoEsito e, TextTheme tt, ColorScheme cs) {
-    return [
-      Text('Spettrogramma della seduta', style: tt.titleSmall),
-      const SizedBox(height: 4),
-      SizedBox(
-        height: 190,
-        width: double.infinity,
-        child: CustomPaint(painter: _RisoSpecgramPainter(g, e.inizi, [for (final x in e.gradini) x.atti], cs.onSurface)),
-      ),
+  /// Confronto tra le sedute di risonanza: candidato e ritmi compatibili di ognuna, poi la stima su tutte.
+  Widget _confrontoView(TextTheme tt) {
+    String lista(List<double> v) => v.map((x) => x.toStringAsFixed(1)).join(', ');
+    final sedute = [for (final e in _salvate) if (e.riso != null) e];
+    final inc = <RisoIncertezza?>[];
+    final righe = <Widget>[];
+    for (final e in sedute) {
+      final rr = e.ris.rrMs;
+      RisoIncertezza? u;
+      if (rr.length >= 40) {
+        final det = (_detCache[rr] ??= risoDettaglio(rr, e.riso!));
+        u = det.any((d) => d.valido) ? (_incCache[det] ??= risoIncertezza(det)) : null;
+      }
+      inc.add(u);
+      final m = e.riso!.migliore;
+      righe.add(Card(
+        child: ListTile(
+          title: Text('${_quando(e.quando)} · candidato ${m == null ? '–' : m.toStringAsFixed(1)} atti/min'),
+          subtitle: Text(u == null
+              ? 'Nessuna stima: meno di tre gradini utilizzabili o RR non salvati.'
+              : 'Compatibili: ${lista(u.compatibili)} atti/min'),
+          onTap: () => setState(() {
+            _confronto = false;
+            _vista = e;
+          }),
+        ),
+      ));
+    }
+    final c = risoConfronta(inc);
+    final String sintesi;
+    if (c.compatibili != null) {
+      sintesi = 'Stima su ${c.seduteComplete} sedute complete, ricampionando le sedute: ritmo con il punteggio medio più alto ${c.migliore!.toStringAsFixed(1)} atti/min; '
+          'compatibili ${lista(c.compatibili!)} atti/min (la differenza dal migliore ha un intervallo al 95% che contiene lo zero).';
+    } else {
+      sintesi = 'Per ricampionare le sedute ne servono $kRisoSeduteMin complete (ora ${c.seduteComplete}). '
+          'Ritmi compatibili in tutte le ${c.sedute} sedute con una stima: ${c.comuni.isEmpty ? 'nessuno' : lista(c.comuni)} atti/min.';
+    }
+    return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 32 + MediaQuery.of(context).viewPadding.bottom), children: [
+      Text('Risonanza: confronto delle sedute', style: tt.titleLarge),
+      const SizedBox(height: 8),
+      Text(sintesi, style: tt.bodyMedium),
       const SizedBox(height: 4),
       Text(
-        'Colore: potenza tra 0.04 e 0.16 Hz. Tratteggio: ritmo del pacer.',
+        'Le sedute della stessa persona non sono indipendenti in senso stretto: lo stato del giorno pesa su tutti i gradini. È una stima, non una misura.',
         style: tt.bodySmall,
       ),
       const SizedBox(height: 12),
-    ];
+      ...righe,
+      const SizedBox(height: 16),
+      OutlinedButton.icon(
+        onPressed: () => setState(() => _confronto = false),
+        icon: const Icon(Icons.arrow_back),
+        label: const Text('Indietro'),
+      ),
+    ]);
   }
 
   static String _quando(DateTime d) {
@@ -691,6 +717,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
     final cs = Theme.of(context).colorScheme;
     final rec = _rec;
     final vista = _vista;
+    if (vista == null && _confronto) return _confrontoView(tt);
     if (vista != null) {
       return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 32 + MediaQuery.of(context).viewPadding.bottom), children: [
         Text('Registrazione ${vista.fram ? 'per la frammentazione' : vista.riso != null ? 'di risonanza' : (vista.bio != null ? 'di biofeedback (${vista.bio})' : (vista.fasico ? 'fasica' : 'tonica'))} del ${_quando(vista.quando)}', style: tt.titleLarge),
@@ -951,6 +978,15 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
         const SizedBox(height: 24),
         Text('Registrazioni salvate', style: tt.titleMedium),
         const SizedBox(height: 4),
+        if (_salvate.where((e) => e.riso != null).length >= 2)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: () => setState(() => _confronto = true),
+              icon: const Icon(Icons.compare_arrows),
+              label: const Text('Confronta le risonanze'),
+            ),
+          ),
       ]);
       for (final e in _salvate) {
         final r = e.ris;
@@ -1310,165 +1346,6 @@ class _RisoSpettriPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RisoSpettriPainter old) => old.d != d || old.curva != curva;
-}
-
-/// Poincare di un gradino: punti (RR, RR successivo) ed ellisse a 1 SD centrata sulla media, con SD1 perpendicolare e SD2 lungo la diagonale.
-class _RisoPoincarePainter extends CustomPainter {
-  final RisoDettaglio d;
-  final double lo;
-  final double hi;
-  final Color punti;
-  final Color ink;
-  final Color grid;
-  _RisoPoincarePainter(this.d, this.lo, this.hi, this.punti, this.ink, this.grid);
-
-  void _txt(Canvas c, String t, double x, double y, {bool destra = false}) {
-    final tp = TextPainter(
-      text: TextSpan(text: t, style: TextStyle(color: ink.withAlpha(170), fontSize: 8.5)),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(c, Offset(destra ? x - tp.width : x, y));
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const padL = 24.0, padB = 11.0, padT = 3.0, padR = 3.0;
-    final w = size.width - padL - padR;
-    final h = size.height - padT - padB;
-    if (w <= 10 || h <= 10 || !(hi > lo) || d.rr.length < 3) return;
-    double px(double v) => padL + (v - lo) / (hi - lo) * w;
-    double py(double v) => padT + (1 - (v - lo) / (hi - lo)) * h;
-    final cornice = Paint()
-      ..color = grid
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    canvas.drawRect(Rect.fromLTWH(padL, padT, w, h), cornice);
-    canvas.drawLine(Offset(px(lo), py(lo)), Offset(px(hi), py(hi)), cornice);
-    final dot = Paint()..color = punti;
-    for (var i = 0; i + 1 < d.rr.length; i++) {
-      canvas.drawCircle(Offset(px(d.rr[i]), py(d.rr[i + 1])), 1.4, dot);
-    }
-    final s1 = d.sd1, s2 = d.sd2;
-    if (s1 != null && s2 != null) {
-      var m = 0.0;
-      for (final v in d.rr) {
-        m += v;
-      }
-      m /= d.rr.length;
-      final r = math.sqrt(0.5);
-      final path = Path();
-      const passi = 60;
-      for (var i = 0; i <= passi; i++) {
-        final th = 2 * math.pi * i / passi;
-        final u = s2 * math.cos(th); // lungo la diagonale
-        final v = s1 * math.sin(th); // perpendicolare
-        final x = m + (u - v) * r;
-        final y = m + (u + v) * r;
-        if (i == 0) {
-          path.moveTo(px(x), py(y));
-        } else {
-          path.lineTo(px(x), py(y));
-        }
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4,
-      );
-    }
-    _txt(canvas, hi.round().toString(), padL - 3, padT - 1, destra: true);
-    _txt(canvas, lo.round().toString(), padL - 3, padT + h - 9, destra: true);
-    _txt(canvas, lo.round().toString(), padL, padT + h + 1);
-    _txt(canvas, hi.round().toString(), padL + w, padT + h + 1, destra: true);
-  }
-
-  @override
-  bool shouldRepaint(covariant _RisoPoincarePainter old) => old.d != d || old.lo != lo || old.hi != hi;
-}
-
-/// Spettrogramma della seduta (0,04-0,16 Hz) con il ritmo del pacer di ogni gradino in tratteggio.
-class _RisoSpecgramPainter extends CustomPainter {
-  final RisoSpettrogramma g;
-  final List<double> inizi;
-  final List<double> ritmi;
-  final Color ink;
-  _RisoSpecgramPainter(this.g, this.inizi, this.ritmi, this.ink);
-
-  static const double _fa = 0.04, _fb = 0.16;
-
-  void _txt(Canvas c, String t, double x, double y, {bool destra = false, bool centro = false}) {
-    final tp = TextPainter(
-      text: TextSpan(text: t, style: TextStyle(color: ink, fontSize: 10)),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final dx = centro ? x - tp.width / 2 : (destra ? x - tp.width : x);
-    tp.paint(c, Offset(dx, y));
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const padL = 38.0, padR = 8.0, padT = 6.0, padB = 20.0;
-    final w = size.width - padL - padR;
-    final h = size.height - padT - padB;
-    final sg = g.sg;
-    final nt = sg.t.length, nf = sg.f.length;
-    if (w <= 10 || h <= 10 || nt < 2 || nf < 2 || inizi.length < 2) return;
-    final tmax = inizi.last;
-    double px(double t) => padL + t / tmax * w;
-    double py(double f) => padT + (1 - (f - _fa) / (_fb - _fa)) * h;
-    final dt = sg.t[1] - sg.t[0], df = sg.f[1] - sg.f[0];
-    var vmin = double.infinity, vmax = double.negativeInfinity;
-    for (var i = 0; i < nf; i++) {
-      if (sg.f[i] + df / 2 < _fa || sg.f[i] - df / 2 > _fb) continue;
-      for (var j = 0; j < nt; j++) {
-        final v = sg.s[i][j];
-        if (v < vmin) vmin = v;
-        if (v > vmax) vmax = v;
-      }
-    }
-    if (!(vmax > vmin)) return;
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(padL, padT, w, h));
-    for (var i = 0; i < nf; i++) {
-      if (sg.f[i] + df / 2 < _fa || sg.f[i] - df / 2 > _fb) continue;
-      final yt = py(math.min(_fb, sg.f[i] + df / 2)), yb = py(math.max(_fa, sg.f[i] - df / 2));
-      for (var j = 0; j < nt; j++) {
-        final t = g.t0 + sg.t[j];
-        final x0 = px(math.max(0.0, t - dt / 2)), x1 = px(math.min(tmax, t + dt / 2));
-        if (x1 <= x0) continue;
-        canvas.drawRect(
-          Rect.fromLTRB(x0, yt, x1 + 0.6, yb + 0.6),
-          Paint()..color = viridis((sg.s[i][j] - vmin) / (vmax - vmin)),
-        );
-      }
-    }
-    final tratto = Paint()
-      ..color = const Color(0xFFFFFFFF)
-      ..strokeWidth = 1.6;
-    final conf = Paint()
-      ..color = const Color(0x66FFFFFF)
-      ..strokeWidth = 1;
-    for (var k = 0; k < ritmi.length && k + 1 < inizi.length; k++) {
-      final y = py(ritmi[k] / 60);
-      final xa = px(inizi[k]), xb = px(inizi[k + 1]);
-      for (var x = xa; x < xb; x += 8) {
-        canvas.drawLine(Offset(x, y), Offset(math.min(x + 4, xb), y), tratto);
-      }
-      if (k > 0) canvas.drawLine(Offset(xa, padT), Offset(xa, padT + h), conf);
-    }
-    canvas.restore();
-    for (final f in const [0.04, 0.08, 0.12, 0.16]) {
-      _txt(canvas, f.toStringAsFixed(2), padL - 4, py(f) - 6, destra: true);
-    }
-    for (var k = 0; k < ritmi.length && k + 1 < inizi.length; k++) {
-      _txt(canvas, ritmi[k].toStringAsFixed(1), px((inizi[k] + inizi[k + 1]) / 2), padT + h + 4, centro: true);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _RisoSpecgramPainter old) => old.g != g;
 }
 
 /// Ultimi 5 secondi di traccia, con scala automatica.

@@ -273,5 +273,48 @@ void main() {
     test('spettrogramma: registrazione troppo corta', () {
       expect(risoSpettrogramma([for (var i = 0; i < 100; i++) 900.0]), isNull);
     });
+
+    test('incertezza: il ritmo della risonanza ha la probabilita piu alta ed e compatibile', () {
+      final rr = _rr(centro: 5.5);
+      final u = risoIncertezza(risoDettaglio(rr, risoAnalizza(rr)!))!;
+      expect(u.atti.length >= 3, true);
+      expect(u.pMax.fold<double>(0, (a, b) => a + b), closeTo(1, 1e-9));
+      final i = u.atti.indexOf(5.5);
+      expect(i >= 0, true);
+      expect(u.pMax[i] > 0.9, true);
+      expect(u.compatibili.contains(5.5), true);
+      for (var k = 0; k < u.atti.length; k++) {
+        expect(u.ampLo[k] <= u.ampMedia[k] && u.ampMedia[k] <= u.ampHi[k], true);
+        expect(u.cicli[k] >= 4, true);
+      }
+    });
+
+    test('incertezza: senza almeno tre gradini utilizzabili non si stima', () {
+      final rr = _rr(centro: 5.5, skipRitmo: 5.5);
+      final d = risoDettaglio(rr, risoAnalizza(rr)!);
+      final cinque = risoIncertezza(d);
+      expect(cinque == null || cinque.atti.length <= 4, true);
+      expect(risoIncertezza(d.sublist(0, 2)), isNull);
+    });
+
+    test('confronto: intersezione con poche sedute, ricampionamento delle sedute da otto', () {
+      final sedute = <RisoIncertezza?>[
+        for (var s = 1; s <= 8; s++) () {
+          final rr = _rr(centro: 5.5, seed: s);
+          return risoIncertezza(risoDettaglio(rr, risoAnalizza(rr)!));
+        }()
+      ];
+      final poche = risoConfronta(sedute.sublist(0, 3));
+      expect(poche.sedute, 3);
+      expect(poche.compatibili, isNull);
+      expect(poche.migliore, isNull);
+      expect(poche.comuni.contains(5.5), true);
+      final tutte = risoConfronta(sedute);
+      expect(tutte.seduteComplete, 8);
+      expect(tutte.migliore, 5.5);
+      expect(tutte.compatibili!.contains(5.5), true);
+      expect(tutte.compatibili!.length < 5, true);
+      expect(risoConfronta([null, null]).sedute, 0);
+    });
   });
 }
