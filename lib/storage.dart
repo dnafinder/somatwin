@@ -288,6 +288,13 @@ class Storage {
     }
   }
 
+  /// Aggiunge punti allo storico HRV riletto dal disco (una scheda aperta potrebbe averne uno vecchio) e lo restituisce.
+  Future<List<HrvPoint>> addHrvPoints(String subjectId, List<HrvPoint> add) async {
+    final merged = hrvMergePoints(await loadHrvHistory(subjectId), add);
+    await saveHrvHistory(subjectId, merged);
+    return merged;
+  }
+
   Future<void> saveHrvHistory(String subjectId, List<HrvPoint> pts) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_hrvHistKey(subjectId), jsonEncode([for (final p in pts) p.toJson()]));

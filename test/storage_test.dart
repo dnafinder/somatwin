@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:digital_twin/core/hrv_history.dart';
 import 'package:digital_twin/core/models.dart';
 import 'package:digital_twin/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,16 @@ Measurements _m(Sex sex, DateTime birth, DateTime on, double w) => Measurements(
 
 void main() {
   final birth = DateTime(1968, 1, 1);
+
+  test('storico HRV: i punti aggiunti da due schede non si sovrascrivono', () async {
+    SharedPreferences.setMockInitialValues({});
+    final st = Storage();
+    HrvPoint p(int h) => HrvPoint(DateTime(2026, 12, 1, h), 300, 4, 55, 60, 50);
+    await st.addHrvPoints('a', [p(8)]); // per esempio dalla scheda ECG
+    final dopo = await st.addHrvPoints('a', [p(9), p(8)]); // dalla scheda HRV, con un doppione
+    expect(dopo.map((x) => x.start.hour).toList(), [8, 9]);
+    expect((await st.loadHrvHistory('a')).length, 2);
+  });
 
   test('registro: misure separate per soggetto', () async {
     SharedPreferences.setMockInitialValues({});

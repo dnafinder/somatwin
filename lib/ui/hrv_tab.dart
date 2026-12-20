@@ -365,8 +365,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       if (pt != null) add.add(pt);
     }
     if (add.isEmpty) return;
-    _hist = hrvMergePoints(_hist, add);
-    await _storage.saveHrvHistory(widget.subject.id, _hist);
+    _hist = await _storage.addHrvPoints(widget.subject.id, add);
   }
 
   String _optLabel(HrvReading r) => '${_dt(r.start)} · ${r.beats} battiti · ${_dur(r.durataS)}';

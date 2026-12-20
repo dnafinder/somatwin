@@ -120,10 +120,7 @@ class _EcgTabState extends State<EcgTab> with AutomaticKeepAliveClientMixin {
       }
       await _storage.saveHrvPairs(sid, hrvMergePairs(pairs, [HrvPair(lettura, null)]));
       final pt = hrvQuickPoint(lettura);
-      if (pt != null) {
-        final hist = await _storage.loadHrvHistory(sid);
-        await _storage.saveHrvHistory(sid, hrvMergePoints(hist, [pt]));
-      }
+      if (pt != null) await _storage.addHrvPoints(sid, [pt]);
       widget.onHrvAggiunto?.call();
       dillo(d < 300
           ? 'Aggiunta all\'HRV come tonico, ma dura ${d.round()} s: le misure che chiedono 5 minuti non saranno valide.'
