@@ -37,7 +37,7 @@ void main() {
     expect(fit.length, 2);
     expect(fit[0], closeTo(hrvDfa(rr, 4, 16), 1e-12));
     expect(fit[0], closeTo(0.5, 0.2));
-    expect(hrvDfaRetta(hrvDfaF(rr.sublist(0, 6), sc)), isEmpty);
+    expect(hrvDfaRetta(hrvDfaF(rr.sublist(0, 5), sc)), isEmpty);
   });
 
   test('menu sessioni: ultime 5, più la selezionata se più vecchia', () {
