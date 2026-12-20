@@ -77,3 +77,10 @@ List<({DateTime t, double mean, int n})> hrvRolling(List<HrvPoint> pts, double F
   }
   return out;
 }
+
+/// Indici delle sessioni da mostrare nel menu: le ultime [n] (dalla più recente) e, in coda, quella selezionata se è più vecchia.
+List<int> hrvRecenti(int totale, int selezionata, {int n = 5}) {
+  final out = <int>[for (var i = totale - 1; i >= 0 && i >= totale - n; i--) i];
+  if (selezionata >= 0 && selezionata < totale && !out.contains(selezionata)) out.add(selezionata);
+  return out;
+}

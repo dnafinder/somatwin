@@ -188,6 +188,10 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
 
   List<HrvPair> _pairs = const [];
   int _sel = -1;
+  // vista aperta: 0 tonico, 1 fasico, 2 confronto, 3 storico; _vistaPrec è quella da cui si è entrati nello storico
+  int _vista = 0, _vistaPrec = 0;
+  static const int _kRecenti = 5; // sessioni nel menu a tendina; le altre si scelgono dallo storico
+  static const int _kAltre = -2; // voce del menu che apre lo storico
 
   Future<void> _load() async {
     _pairs = await _storage.loadHrvPairs(widget.subject.id);
@@ -502,44 +506,112 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     final tt = Theme.of(context).textTheme;
     if (_aT == null && _aP == null) return _empty(tt);
     final t = _aT, p = _aP;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(12, 12, 12, 32 + MediaQuery.of(context).viewPadding.bottom),
-      children: [
-        if (_pairs.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: DropdownButton<int>(
+    // sessioni nel menu: le ultime _kRecenti, più quella scelta se è più vecchia
+    final recenti = hrvRecenti(_pairs.length, _sel, n: _kRecenti);
+    final vista = (_vista == 0 && t == null && p != null) ? 1 : _vista;
+    Widget vuota(String m) => Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: Center(child: Text(m, textAlign: TextAlign.center)));
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_pairs.length > 1)
+            DropdownButton<int>(
               isExpanded: true,
               value: _sel < 0 ? null : _sel,
               items: [
-                for (var i = _pairs.length - 1; i >= 0; i--)
+                for (final i in recenti)
                   DropdownMenuItem<int>(value: i, child: Text(_pairLabel(_pairs[i]), overflow: TextOverflow.ellipsis)),
+                if (_pairs.length > _kRecenti)
+                  const DropdownMenuItem<int>(value: _kAltre, child: Text('Altre sessioni, dallo storico…')),
               ],
-              onChanged: _busy ? null : (v) => v == null ? null : _select(v),
+              onChanged: _busy
+                  ? null
+                  : (v) {
+                      if (v == null) return;
+                      if (v == _kAltre) {
+                        _apriVista(3);
+                      } else {
+                        _select(v);
+                      }
+                    },
             ),
-          ),
-        _header(t, p, tt),
-        if (t != null) ..._readingSection('Tonico', t, 'tonico', tt),
-        if (p != null) ..._readingSection('Fasico', p, 'fasico', tt),
-        if (t != null && p != null) ..._compareSection(t, p, tt),
-        if (_hist.length >= 2) _historyCard(tt),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _import,
-            icon: const Icon(Icons.upload_file),
-            label: const Text('Importa export'),
-          ),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _remove,
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Elimina sessioni'),
+          SegmentedButton<int>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 0, label: Text('Tonico')),
+              ButtonSegment(value: 1, label: Text('Fasico')),
+              ButtonSegment(value: 2, label: Text('Confronto')),
+              ButtonSegment(value: 3, label: Text('Storico')),
+            ],
+            selected: {vista},
+            onSelectionChanged: (v) => _apriVista(v.first),
           ),
         ]),
-        const SizedBox(height: 16),
-        Text(_kHrvDisclaimer, style: tt.bodySmall),
-      ],
-    );
+      ),
+      Expanded(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(12, 12, 12, 32 + MediaQuery.of(context).viewPadding.bottom),
+          children: [
+            if (vista != 3) _header(t, p, tt),
+            if (vista == 0) ...(t != null ? _readingSection('Tonico', t, 'tonico', tt) : [vuota('Questa sessione non ha il tonico.')]),
+            if (vista == 1) ...(p != null ? _readingSection('Fasico', p, 'fasico', tt) : [vuota('Questa sessione non ha il fasico.')]),
+            if (vista == 2) ...(t != null && p != null ? _compareSection(t, p, tt) : [vuota('Il confronto richiede tonico e fasico nella stessa sessione.')]),
+            if (vista == 3) ..._storicoSection(tt),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _import,
+                icon: const Icon(Icons.upload_file),
+                label: const Text('Importa export'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _remove,
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Elimina sessioni'),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            Text(_kHrvDisclaimer, style: tt.bodySmall),
+          ],
+        ),
+      ),
+    ]);
+  }
+
+  void _apriVista(int v) {
+    setState(() {
+      if (v == 3 && _vista != 3) _vistaPrec = _vista;
+      _vista = v;
+    });
+  }
+
+  /// Storico: tutte le sessioni (toccarne una la imposta come corrente) e le serie nel tempo.
+  List<Widget> _storicoSection(TextTheme tt) {
+    String rr(HrvReading? r) => r == null || r.rr.isEmpty ? '-' : '${hrvFx(hrvMedian(r.rr), 0)} ms';
+    return [
+      _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Sessioni', style: tt.titleMedium),
+        const SizedBox(height: 4),
+        Text('Tocca una sessione per analizzarla.', style: tt.bodySmall),
+        for (var i = _pairs.length - 1; i >= 0; i--)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            selected: i == _sel,
+            title: Text(_dt(_pairs[i].start)),
+            subtitle: Text('tonico ${_pairs[i].ton == null ? '-' : _dur(_pairs[i].ton!.durataS)} · RR mediano ${rr(_pairs[i].ton)}'
+                '${_pairs[i].fas == null ? '' : '\nfasico ${_dur(_pairs[i].fas!.durataS)} · RR mediano ${rr(_pairs[i].fas)}'}'),
+            trailing: i == _sel ? const Icon(Icons.check) : null,
+            onTap: _busy
+                ? null
+                : () async {
+                    await _select(i);
+                    if (mounted) setState(() => _vista = _vistaPrec == 3 ? 0 : _vistaPrec);
+                  },
+          ),
+      ])),
+      if (_hist.length >= 2) _historyCard(tt),
+    ];
   }
 
   Widget _empty(TextTheme tt) {

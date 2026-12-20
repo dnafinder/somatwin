@@ -27,6 +27,12 @@ void _close(String name, double got, double exp, [double rel = 1e-6]) {
 }
 
 void main() {
+  test('menu sessioni: ultime 5, più la selezionata se più vecchia', () {
+    expect(hrvRecenti(3, 1), [2, 1, 0]);
+    expect(hrvRecenti(8, 7), [7, 6, 5, 4, 3]);
+    expect(hrvRecenti(8, 1), [7, 6, 5, 4, 3, 1]);
+    expect(hrvRecenti(0, -1), isEmpty);
+  });
   test('bimodalità: sinusoide sopra soglia, gaussiana sotto, serie corta nulla', () {
     final sin = [for (var i = 0; i < 300; i++) 1000 + 100 * math.sin(2 * math.pi * i / 10)];
     final rnd = math.Random(7);
