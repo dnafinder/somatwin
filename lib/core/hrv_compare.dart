@@ -35,6 +35,191 @@ double? hrvBimodalita(List<double> x) {
   return (g1 * g1 + 1) / den;
 }
 
+/// Forma della distribuzione degli RR confrontata con quella attesa da un'oscillazione regolare.
+/// Si adatta ai battiti una sinusoide (0,04-0,40 Hz) più deriva lineare; con i residui, ricampionati a blocchi
+/// di 10 battiti (conservano l'autocorrelazione), si costruiscono serie finte. Per Sarle, profondità della valle
+/// tra i due picchi e distanza tra i picchi si danno valore osservato e intervallo atteso al 95%.
+class HrvForma {
+  final double freq, r2;
+  final double sarle, valle, dist;
+  final List<double> sarleI, valleI, distI;
+  const HrvForma(this.freq, this.r2, this.sarle, this.valle, this.dist, this.sarleI, this.valleI, this.distI);
+
+  static bool fuori(double v, List<double> i) => v < i[0] || v > i[1];
+  bool get sarleFuori => fuori(sarle, sarleI);
+  bool get valleFuori => fuori(valle, valleI);
+  bool get distFuori => fuori(dist, distI);
+  bool get compatibile => !sarleFuori && !valleFuori && !distFuori;
+}
+
+/// [Sarle, profondità della valle, distanza tra i picchi] di una serie; null se non calcolabili.
+/// Densità con nucleo gaussiano (larghezza 0,3 SD) su 200 classi. Valle = minimo tra i due picchi più alti
+/// diviso il più basso dei due (1 = nessuna valle).
+List<double>? _formaStat(List<double> x) {
+  final n = x.length;
+  final bc = hrvBimodalita(x);
+  if (bc == null) return null;
+  var m = 0.0, lo = x[0], hi = x[0];
+  for (final v in x) {
+    m += v;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  m /= n;
+  var s2 = 0.0;
+  for (final v in x) {
+    s2 += (v - m) * (v - m);
+  }
+  s2 /= n - 1;
+  const nb = 200;
+  final w = (hi - lo) / (nb - 1);
+  if (!(w > 0)) return null;
+  final h = 0.3 * math.sqrt(s2);
+  final kw = (4 * h / w).ceil();
+  final ker = [for (var k = -kw; k <= kw; k++) math.exp(-0.5 * (k * w / h) * (k * w / h))];
+  final cnt = List<double>.filled(nb, 0);
+  for (final v in x) {
+    cnt[((v - lo) / w).round()] += 1;
+  }
+  final y = List<double>.filled(nb, 0);
+  for (var i = 0; i < nb; i++) {
+    if (cnt[i] == 0) continue;
+    for (var k = -kw; k <= kw; k++) {
+      final j = i + k;
+      if (j < 0 || j >= nb) continue;
+      y[j] += cnt[i] * ker[k + kw];
+    }
+  }
+  final pk = <int>[];
+  for (var i = 1; i < nb - 1; i++) {
+    if (y[i] > y[i - 1] && y[i] >= y[i + 1]) pk.add(i);
+  }
+  if (pk.length < 2) return [bc, 1.0, 0.0];
+  pk.sort((a, b) => y[b].compareTo(y[a]));
+  final a = math.min(pk[0], pk[1]), b = math.max(pk[0], pk[1]);
+  var vmin = y[a];
+  for (var i = a; i <= b; i++) {
+    if (y[i] < vmin) vmin = y[i];
+  }
+  return [bc, vmin / math.min(y[a], y[b]), (b - a) * w];
+}
+
+/// Sinusoide a frequenza [f] più costante e deriva lineare, ai minimi quadrati; null se il sistema è singolare.
+List<double>? _sinFit(List<double> t, List<double> y, double f, double tm) {
+  final n = t.length;
+  final sn = List<double>.filled(n, 0), cs = List<double>.filled(n, 0);
+  final a = List.generate(4, (_) => List<double>.filled(5, 0));
+  final row = List<double>.filled(4, 0);
+  for (var i = 0; i < n; i++) {
+    final ph = 2 * math.pi * f * t[i];
+    sn[i] = math.sin(ph);
+    cs[i] = math.cos(ph);
+    row[0] = sn[i];
+    row[1] = cs[i];
+    row[2] = 1;
+    row[3] = t[i] - tm;
+    for (var p = 0; p < 4; p++) {
+      for (var q = 0; q < 4; q++) {
+        a[p][q] += row[p] * row[q];
+      }
+      a[p][4] += row[p] * y[i];
+    }
+  }
+  for (var c = 0; c < 4; c++) {
+    var piv = c;
+    for (var r = c + 1; r < 4; r++) {
+      if (a[r][c].abs() > a[piv][c].abs()) piv = r;
+    }
+    if (a[piv][c].abs() < 1e-12) return null;
+    final tmp = a[c];
+    a[c] = a[piv];
+    a[piv] = tmp;
+    for (var r = c + 1; r < 4; r++) {
+      final k = a[r][c] / a[c][c];
+      for (var q = c; q < 5; q++) {
+        a[r][q] -= k * a[c][q];
+      }
+    }
+  }
+  final b = List<double>.filled(4, 0);
+  for (var r = 3; r >= 0; r--) {
+    var s = a[r][4];
+    for (var q = r + 1; q < 4; q++) {
+      s -= a[r][q] * b[q];
+    }
+    b[r] = s / a[r][r];
+  }
+  return [for (var i = 0; i < n; i++) b[0] * sn[i] + b[1] * cs[i] + b[2] + b[3] * (t[i] - tm)];
+}
+
+/// Forma attesa degli RR: vedi [HrvForma]. Null con meno di 64 battiti o senza variabilità.
+HrvForma? hrvForma(List<double> rr, {int nsur = 300}) {
+  final n = rr.length;
+  if (n < 64) return null;
+  final t = List<double>.filled(n, 0);
+  var acc = 0.0, tm = 0.0;
+  for (var i = 0; i < n; i++) {
+    acc += rr[i] / 1000;
+    t[i] = acc;
+    tm += acc;
+  }
+  tm /= n;
+  List<double>? fit;
+  var bestRss = double.infinity, bestF = 0.0;
+  for (var q = 80; q <= 800; q++) {
+    final f = q * 0.0005;
+    final y = _sinFit(t, rr, f, tm);
+    if (y == null) continue;
+    var rss = 0.0;
+    for (var i = 0; i < n; i++) {
+      rss += (rr[i] - y[i]) * (rr[i] - y[i]);
+    }
+    if (rss < bestRss) {
+      bestRss = rss;
+      bestF = f;
+      fit = y;
+    }
+  }
+  if (fit == null) return null;
+  final res = [for (var i = 0; i < n; i++) rr[i] - fit[i]];
+  final obs = _formaStat(rr);
+  if (obs == null) return null;
+  var mr = 0.0;
+  for (final v in rr) {
+    mr += v;
+  }
+  mr /= n;
+  var vr = 0.0;
+  for (final v in rr) {
+    vr += (v - mr) * (v - mr);
+  }
+  final r2 = 1 - bestRss / vr;
+  final rng = math.Random(1);
+  final sa = <double>[], va = <double>[], da = <double>[];
+  final x = List<double>.filled(n, 0);
+  for (var s = 0; s < nsur; s++) {
+    var k = 0;
+    while (k < n) {
+      final st = rng.nextInt(n);
+      for (var j = 0; j < 10 && k < n; j++, k++) {
+        x[k] = fit[k] + res[(st + j) % n];
+      }
+    }
+    final z = _formaStat(x);
+    if (z == null) continue;
+    sa.add(z[0]);
+    va.add(z[1]);
+    da.add(z[2]);
+  }
+  if (sa.length < nsur ~/ 2) return null;
+  List<double> iv(List<double> l) {
+    l.sort();
+    return [l[((l.length - 1) * 0.025).floor()], l[((l.length - 1) * 0.975).ceil()]];
+  }
+
+  return HrvForma(bestF, r2, obs[0], obs[1], obs[2], iv(sa), iv(va), iv(da));
+}
+
 /// Confronto tonico-fasico, classe della FC a riposo e riferimento Voss 2015.
 /// Porta in Dart hrv_tf.py, hrv_voss.py e le tabelle di hrv_referto.py della skill hrv-tonico-fasico.
 

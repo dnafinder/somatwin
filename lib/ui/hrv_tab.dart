@@ -166,6 +166,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       });
   HrvProfile? _prof;
   VossResult? _voss;
+  final Expando<HrvForma> _formaCache = Expando<HrvForma>();
   String? _vossWhy;
   List<HrvPoint> _hist = const [];
   bool _loading = true, _busy = false;
@@ -1005,18 +1006,38 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     return children;
   }
 
-  /// Verifica di bimodalità della distribuzione degli RR (coefficiente di Sarle).
+  /// Forma della distribuzione degli RR rispetto a quella attesa da un'oscillazione regolare (vedi [hrvForma]).
   Widget _bimodalita(List<double> rr, bool tonic, TextTheme tt) {
-    final bc = hrvBimodalita(rr);
-    if (bc == null) return const SizedBox.shrink();
-    final bi = bc > kBimodSoglia;
-    final txt = 'Bimodalità: coefficiente ${hrvFx(bc, 2)} (soglia ${hrvFx(kBimodSoglia, 2)}; gaussiana 0.33, oscillazione sinusoidale 0.67). '
-        '${bi ? 'Distribuzione a due picchi' : 'Distribuzione a un picco'}'
-        '${bi && !tonic ? ', tipica di un\'oscillazione respiratoria ampia al ritmo guidato' : ''}. '
-        'Indicativo: i battiti consecutivi non sono indipendenti.';
+    var f = _formaCache[rr];
+    if (f == null) {
+      f = hrvForma(rr);
+      if (f != null) _formaCache[rr] = f;
+    }
+    if (f == null) return const SizedBox.shrink();
+    String riga(String nome, double v, List<double> i, bool fuori, int d, String u) {
+      final dir = v > i[1] ? 'più alto' : 'più basso';
+      return '$nome: ${hrvFx(v, d)}$u · atteso ${hrvFx(i[0], d)} - ${hrvFx(i[1], d)}$u${fuori ? ' · fuori, $dir' : ''}';
+    }
+
+    final righe = [
+      riga('Coefficiente di Sarle', f.sarle, f.sarleI, f.sarleFuori, 2, ''),
+      riga('Valle tra i due picchi (1 = nessuna)', f.valle, f.valleI, f.valleFuori, 2, ''),
+      riga('Distanza tra i picchi', f.dist, f.distI, f.distFuori, 0, ' ms'),
+    ];
+    final esito = f.compatibile
+        ? 'Forma compatibile con l\'oscillazione adattata: se ci sono due picchi, li spiega il respiro.'
+        : 'Forma diversa dall\'atteso per l\'oscillazione adattata: qualcosa oltre al respiro regolare.';
+    final txt = 'Forma degli RR rispetto all\'attesa. Oscillazione adattata a ${hrvFx(f.freq * 60, 1)} atti/min, '
+        'spiega il ${hrvFx(f.r2 * 100, 0)}% della variabilità${tonic ? ' (respiro libero)' : ''}. '
+        'Attesa: oscillazione più rumore con la stessa autocorrelazione dei residui, 300 serie finte, intervallo al 95%. '
+        'Indicativo: una sola registrazione.';
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 4),
-      child: Text(txt, style: tt.bodySmall?.copyWith(fontWeight: bi ? FontWeight.w600 : null)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(txt, style: tt.bodySmall),
+        for (final r in righe) Text(r, style: tt.bodySmall),
+        Text(esito, style: tt.bodySmall?.copyWith(fontWeight: f.compatibile ? null : FontWeight.w600)),
+      ]),
     );
   }
 

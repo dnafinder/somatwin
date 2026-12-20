@@ -157,6 +157,13 @@ class NoteTab extends StatelessWidget {
           'Serve a vedere se i punti stanno su una retta: con 300 battiti α2 poggia su poche finestre non sovrapposte e va letta come indicativa.',
     ),
     (
+      'Forma degli RR',
+      'Un respiro guidato ampio basta da solo a dare due picchi alla distribuzione degli RR. Per questo la forma si confronta con quella attesa: '
+          'si adatta ai battiti una sinusoide con deriva lineare e si costruiscono 300 serie finte con la stessa sinusoide e residui ricampionati a blocchi di 10 battiti, che ne conservano l\'autocorrelazione. '
+          'Coefficiente di Sarle, valle tra i picchi e distanza tra i picchi sono dati con l\'intervallo atteso al 95%. Fuori intervallo vuol dire che la forma non è spiegata dall\'oscillazione adattata. '
+          'Indicativo: una sola registrazione, nessuna correzione per i confronti multipli.',
+    ),
+    (
       'Respirazione e aritmia sinusale',
       'Hanno senso con respiro guidato a ritmo noto, quindi solo nel fasico. Nel tonico a respiro libero i cicli del tacogramma possono essere oscillazioni lente e non atti respiratori.',
     ),

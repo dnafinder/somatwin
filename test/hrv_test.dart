@@ -55,6 +55,21 @@ void main() {
     expect(hrvBimodalita([1, 2, 3]), isNull);
     expect(hrvBimodalita(List.filled(20, 800.0)), isNull);
   });
+  test('forma attesa: sinusoide più rumore, frequenza ritrovata e intervalli ordinati', () {
+    final rnd = math.Random(11);
+    final rr = [for (var i = 0; i < 320; i++) 950 + 60 * math.sin(2 * math.pi * i / 10) + 15 * (rnd.nextDouble() - 0.5)];
+    final f = hrvForma(rr, nsur: 120)!;
+    expect(f.freq, closeTo(1 / (10 * 0.95), 0.01));
+    expect(f.r2, greaterThan(0.8));
+    for (final i in [f.sarleI, f.valleI, f.distI]) {
+      expect(i[0], lessThanOrEqualTo(i[1]));
+    }
+    final g = hrvForma(rr, nsur: 120)!;
+    expect(g.sarleI, f.sarleI);
+    expect(hrvForma(rr.sublist(0, 40)), isNull);
+    expect(hrvForma(List.filled(100, 800.0)), isNull);
+  });
+
   final t = analyzeHrv(kGoldTonRr)!;
   final p = analyzeHrv(kGoldFasRr)!;
 
