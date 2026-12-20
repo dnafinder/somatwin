@@ -709,9 +709,12 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
   }
 
   /// Righe valide e sensate per il tipo di lettura; mai un segnaposto.
-  List<(String, String, String)> _rows(HrvResult r, List<_M> list, String role, {Map<String, String> rename = const {}}) {
+  /// `skip`: chiavi già mostrate altrove nella stessa scheda (riquadri o tabella Voss).
+  List<(String, String, String)> _rows(HrvResult r, List<_M> list, String role,
+      {Map<String, String> rename = const {}, Set<String> skip = const {}}) {
     final out = <(String, String, String)>[];
     for (final m in list) {
+      if (skip.contains(m.key)) continue;
       if (!hrvReportable(r, m.key, role: role)) continue;
       if (m.key == 'Picco_dominante_Hz') continue;
       out.add((rename[m.key] ?? m.label, hrvFx(r.m[m.key]!, m.dec), m.unit));
@@ -799,7 +802,9 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     } else if (ok('lnRMSSD')) {
       tiles.add(_tile('ln RMSSD', hrvFx(r.m['lnRMSSD']!, 2), '', tt));
     }
-    final timeRows = _rows(r, _tempo, role);
+    // RMSSD, pNN50 e SDNN stanno già nei riquadri (ln RMSSD quando manca SDNN)
+    final timeRows = _rows(r, _tempo, role,
+        skip: {'RMSSD', 'pNN50_%', 'SDNN', if (!ok('SDNN')) 'lnRMSSD'});
     children.add(_card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Dominio del tempo', style: tt.titleSmall),
       const SizedBox(height: 8),
@@ -829,7 +834,9 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       } else if (!tonic && ok('lnHF')) {
         ft.add(_tile('ln HF', hrvFx(r.m['lnHF']!, 2), '', tt));
       }
-      final frows = _rows(r, _freq, role, rename: rename);
+      final frows = _rows(r, _freq, role,
+          rename: rename,
+          skip: {'Potenza_tot_LF+HF', 'LF_ms2', 'HF_ms2', if (tonic) 'HF_picco_Hz' else 'lnHF'});
       if (ok('Picco_dominante_Hz')) {
         final pd = r.m['Picco_dominante_Hz']!;
         final lento = tonic && pd < 0.15;
@@ -868,7 +875,9 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
     }
 
     // 3 - Poincaré ed entropia
-    final prows = _rows(r, _poin, role);
+    // SD2, SD1/SD2, eccentricità, entropia sono nei riquadri; SD1 nella tabella Voss (stessa metrica)
+    final prows = _rows(r, _poin, role,
+        skip: {'SD2', 'SD1/SD2', 'Eccentricita', 'SampEn_(m2,r0.2)', if (voss != null) 'SD1'});
     final pt = <Widget>[];
     if (ok('SD2')) pt.add(_tile('SD2', '${hrvFx(r.m['SD2']!, 1)} ms', '', tt));
     if (ok('SD1/SD2')) pt.add(_tile('SD1/SD2', hrvFx(r.m['SD1/SD2']!, 2), '', tt));
