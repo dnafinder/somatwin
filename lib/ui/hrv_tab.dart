@@ -82,8 +82,8 @@ const List<_M> _poin = [
   _M('Eccentricità', 'Eccentricita', '', 3),
   _M('Area dell\'ellisse', 'Area_ellisse', 'ms²', 0),
   _M('Entropia campionaria', 'SampEn_(m2,r0.2)', '', 2),
-  _M('DFA α1 (4-16 battiti)', 'DFA_alfa1_(4-16)', '', 2),
-  _M('DFA α2 (16-64 battiti)', 'DFA_alfa2_(16-64)', '', 2),
+  _M('DFA α1 (12 scale, 4-16 battiti)', 'DFA_alfa1_(4-16)', '', 2),
+  _M('DFA α2 (12 scale, 16-64 battiti)', 'DFA_alfa2_(16-64)', '', 2),
 ];
 
 const List<_M> _resp = [
@@ -979,8 +979,8 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
           tt),
       if (r.rr.length >= 128)
         _chart(
-            'Analisi di fluttuazione (DFA)',
-            'F(n) in scala log-log con le rette di α1 (4–16 battiti) e α2 (16–64), scale del referto${r.rr.length < 1000 ? '; sotto i 1000 battiti sono indicative' : ''}',
+            'DFA (Voss)',
+            'F(n) in scala log-log, tutte le scale intere: retta di α1 sui 4–16 battiti e di α2 sui 16–64, come nelle righe Voss${r.rr.length < 1000 ? '; sotto i 1000 battiti sono indicative' : ''}',
             200,
             _DfaPainter(r.rr, tonic ? _cT : _cP),
             tt),
@@ -1058,7 +1058,7 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
                 Text(r.unit.isEmpty ? hrvFx(r.valore, r.dec) : '${hrvFx(r.valore, r.dec)} ${r.unit}'),
               ]),
               Text(
-                '${hrvFx(r.med, r.dec)} [${hrvFx(r.q1, r.dec)}-${hrvFx(r.q3, r.dec)}] · ${r.posizione}',
+                'Rif. ${hrvFx(r.med, r.dec)} [${hrvFx(r.q1, r.dec)}-${hrvFx(r.q3, r.dec)}] · ${r.posizione}',
                 style: tt.bodySmall,
               ),
             ]),
@@ -1327,7 +1327,7 @@ class _DfaPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s1 = hrvDfaScale(4, 16), s2 = hrvDfaScale(16, 64);
+    final s1 = [for (var n = 4; n <= 16; n++) n], s2 = [for (var n = 16; n <= 64; n++) n];
     final all = hrvDfaF(rr, {...s1, ...s2}.toList()..sort());
     if (all.n.length < 3) return;
     double l10(num v) => math.log(v.toDouble()) / math.ln10;

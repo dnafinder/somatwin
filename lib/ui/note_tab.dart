@@ -153,7 +153,7 @@ class NoteTab extends StatelessWidget {
     ),
     (
       'DFA',
-      'Il grafico mostra la funzione di fluttuazione F(n) in scala log-log, con le rette il cui coefficiente è α1 (scale da 4 a 16 battiti) e α2 (da 16 a 64), sulle 12 scale della pipeline del referto. '
+      'Il grafico mostra la funzione di fluttuazione F(n) in scala log-log, con le rette il cui coefficiente è α1 (scale da 4 a 16 battiti) e α2 (da 16 a 64), su tutte le scale intere, come nelle righe Voss. '
           'Serve a vedere se i punti stanno su una retta: con 300 battiti α2 poggia su poche finestre non sovrapposte e va letta come indicativa.',
     ),
     (
