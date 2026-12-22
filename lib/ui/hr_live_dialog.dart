@@ -12,7 +12,7 @@ import '../hr_source.dart';
 Future<(bool, HrvReading)?> hrLiveDialog(BuildContext context) =>
     showDialog<(bool, HrvReading)>(context: context, barrierDismissible: false, builder: (_) => const _HrLive());
 
-const double kTonicoS = 300, kFasicoS = 120, kMinimoS = 60;
+const double kFasciaTonicoS = 300, kFasciaFasicoS = 120, kFasciaMinimoS = 60;
 
 class _HrLive extends StatefulWidget {
   const _HrLive();
@@ -62,7 +62,7 @@ class _HrLiveState extends State<_HrLive> {
 
   void _avvia(EcgDev d) {
     _scan?.cancel();
-    final rec = HrRec(_fasico ? kFasicoS : kTonicoS);
+    final rec = HrRec(_fasico ? kFasciaFasicoS : kFasciaTonicoS);
     setState(() {
       _rec = rec;
       _inizio = null;
@@ -86,7 +86,7 @@ class _HrLiveState extends State<_HrLive> {
   void _fine() {
     final rec = _rec;
     final t0 = _inizio;
-    if (rec == null || t0 == null || rec.seconds < kMinimoS) return;
+    if (rec == null || t0 == null || rec.seconds < kFasciaMinimoS) return;
     String two(int v) => v.toString().padLeft(2, '0');
     final nome = 'fascia ${t0.year}-${two(t0.month)}-${two(t0.day)} ${two(t0.hour)}-${two(t0.minute)}-${two(t0.second)}.txt';
     Navigator.pop(context, (_fasico, HrvReading(nome, t0, List<double>.of(rec.rr))));
@@ -125,7 +125,7 @@ class _HrLiveState extends State<_HrLive> {
                 padding: EdgeInsets.only(top: 8),
                 child: Text('In attesa degli intervalli RR. Se non arrivano, questa fascia non li manda.'),
               ),
-            if (rec.seconds >= kMinimoS && !rec.done)
+            if (rec.seconds >= kFasciaMinimoS && !rec.done)
               const Padding(padding: EdgeInsets.only(top: 8), child: Text('Puoi fermarti qui: la lettura è già utilizzabile.')),
           ],
           if (_errore != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_errore!)),
@@ -133,7 +133,7 @@ class _HrLiveState extends State<_HrLive> {
       ),
       actions: [
         if (rec == null && !_cerca) TextButton(onPressed: _cercaFasce, child: const Text('Cerca di nuovo')),
-        if (rec != null && rec.seconds >= kMinimoS) TextButton(onPressed: _fine, child: const Text('Termina e salva')),
+        if (rec != null && rec.seconds >= kFasciaMinimoS) TextButton(onPressed: _fine, child: const Text('Termina e salva')),
         TextButton(onPressed: () => Navigator.pop(context), child: Text(rec == null ? 'Chiudi' : 'Annulla')),
       ],
     );
