@@ -9,7 +9,9 @@ import '../core/hrv_history.dart';
 import '../core/hrv_import.dart';
 import '../core/hrv_score.dart';
 import '../core/models.dart';
+import '../hr_source.dart';
 import '../storage.dart';
+import 'hr_live_dialog.dart';
 import 'poincare_plot.dart';
 import 'theme.dart';
 import 'viridis.dart';
@@ -250,6 +252,38 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
       final (v, why) = hrvVossReference(t, _sex, _age());
       _voss = v;
       _vossWhy = why;
+    }
+  }
+
+  /// Lettura dal vivo da una fascia con il profilo standard: il tonico è una sessione nuova,
+  /// il fasico si unisce al tonico della sessione mostrata se questa non ne ha già uno.
+  Future<void> _leggiFascia() async {
+    final r = await hrLiveDialog(context);
+    if (r == null) return;
+    final (fasico, lettura) = r;
+    setState(() => _busy = true);
+    try {
+      final cur = [..._pairs];
+      HrvPair nuova;
+      if (fasico && _sel >= 0 && _sel < cur.length && _ton != null && _fas == null) {
+        cur.removeAt(_sel);
+        nuova = HrvPair(_ton, lettura);
+      } else {
+        nuova = fasico ? HrvPair(null, lettura) : HrvPair(lettura, null);
+      }
+      _pairs = hrvMergePairs(cur, [nuova]);
+      _sel = _pairs.indexWhere((q) => q.key == nuova.key);
+      if (_sel < 0) _sel = _pairs.length - 1;
+      _applySel();
+      await _storage.saveHrvPairs(widget.subject.id, _pairs);
+      await _addHistory([lettura]);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await _compute();
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) _say('Salvataggio non riuscito: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -565,6 +599,12 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
                 icon: const Icon(Icons.upload_file),
                 label: const Text('Importa export'),
               ),
+              if (hrSupported)
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _leggiFascia,
+                  icon: const Icon(Icons.bluetooth),
+                  label: const Text('Leggi da fascia'),
+                ),
               OutlinedButton.icon(
                 onPressed: _busy ? null : _remove,
                 icon: const Icon(Icons.delete_outline),
@@ -634,6 +674,14 @@ class _HrvTabState extends State<HrvTab> with AutomaticKeepAliveClientMixin {
             icon: const Icon(Icons.upload_file),
             label: const Text('Importa file'),
           ),
+          if (hrSupported) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _leggiFascia,
+              icon: const Icon(Icons.bluetooth),
+              label: const Text('Leggi da fascia'),
+            ),
+          ],
           const SizedBox(height: 20),
           Text(_kHrvDisclaimer, textAlign: TextAlign.center, style: tt.bodySmall),
         ]),
